@@ -1,0 +1,69 @@
+import type Phaser from 'phaser';
+import { DROPPED_ITEM_SIZE, DROPPED_ITEM_VIEW_MARGIN, TILE_SIZE } from './config';
+import { getItemTexture } from './textures';
+import type { DroppedItem, DroppedItems } from './world/DroppedItems';
+
+/** How far items float up and down, in pixels, and how long that takes, in ms. */
+const FLOAT_DISTANCE = 2;
+const FLOAT_TIME = 1400;
+
+/** Draws the items lying around in the world. Only those near the view have a sprite. */
+export class DroppedItemSprites {
+  private readonly scene: Phaser.Scene;
+  private readonly container: Phaser.GameObjects.Container;
+  /** By item id. */
+  private readonly sprites = new Map<number, Phaser.GameObjects.Image>();
+
+  constructor(scene: Phaser.Scene) {
+    this.scene = scene;
+    this.container = scene.add.container();
+  }
+
+  /** Call every frame. `time` is in ms, `view` is the part of the world on screen, in pixels. */
+  update(items: DroppedItems, view: Phaser.Geom.Rectangle, time: number): void {
+    const margin = DROPPED_ITEM_VIEW_MARGIN * TILE_SIZE;
+    const nearby = items.inArea({
+      left: view.left - margin,
+      right: view.right + margin,
+      top: view.top - margin,
+      bottom: view.bottom + margin,
+    });
+
+    const gone = new Set(this.sprites.keys());
+    for (const item of nearby) {
+      gone.delete(item.id);
+      const sprite = this.sprites.get(item.id) ?? this.createSprite(item);
+      // The id sets them apart, so that they don't all float in step.
+      const phase = (time / FLOAT_TIME + item.id * 0.3) * Math.PI * 2;
+      sprite.y = item.y + Math.sin(phase) * FLOAT_DISTANCE;
+    }
+    for (const id of gone) {
+      this.sprites.get(id)!.destroy();
+      this.sprites.delete(id);
+    }
+  }
+
+  /** Removes an item with a short animation towards whoever picked it up. */
+  pickUp({ id }: DroppedItem, target: { x: number; y: number }): void {
+    const sprite = this.sprites.get(id);
+    if (!sprite) return;
+    this.sprites.delete(id);
+    this.scene.tweens.add({
+      targets: sprite,
+      x: target.x,
+      y: target.y,
+      scale: 0,
+      duration: 120,
+      onComplete: () => sprite.destroy(),
+    });
+  }
+
+  private createSprite({ id, itemId, x, y }: DroppedItem): Phaser.GameObjects.Image {
+    const sprite = this.scene.add
+      .image(x, y, getItemTexture(this.scene, itemId))
+      .setDisplaySize(DROPPED_ITEM_SIZE, DROPPED_ITEM_SIZE);
+    this.container.add(sprite);
+    this.sprites.set(id, sprite);
+    return sprite;
+  }
+}

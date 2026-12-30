@@ -1,0 +1,50 @@
+.hotbar {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  left: calc(12px + env(safe-area-inset-left));
+  /* Leaves room for the fullscreen button. */
+  max-width: calc(100vw - 92px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.hotbar-slot {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 2px solid rgb(255 255 255 / 0.5);
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.35);
+  touch-action: pan-x;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hotbar-slot.selected {
+  border-color: #ffd23f;
+  background: rgb(0 0 0 / 0.6);
+}
+
+.hotbar-slot canvas,
+.hotbar-slot svg {
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: auto;
+  fill: #fff;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.hotbar-count {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  color: #fff;
+  font: bold 13px system-ui, sans-serif;
+  text-shadow: 0 0 2px #000, 0 1px 2px #000;
+  pointer-events: none;
+}

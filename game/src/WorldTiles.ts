@@ -1,0 +1,120 @@
+import type Phaser from 'phaser';
+import type { Block } from './blocks/Block';
+import { ALL_BLOCKS, getBlock } from './blocks/blocks';
+import { getShape, SHAPE_COUNT } from './blocks/smartTile';
+import { TILE_SIZE } from './config';
+import { getTileIndex, isOpaque, TILE_MARGIN, TILE_SPACING, TILESET_KEY } from './textures';
+import type { World } from './world/World';
+
+/** Phaser's index for "no tile". */
+const EMPTY = -1;
+
+/** Draws the blocks and walls of the world, and gives solid blocks their collision. */
+export class WorldTiles {
+  /** For players to collide with. */
+  readonly blockLayer: Phaser.Tilemaps.TilemapLayer;
+  private readonly wallLayer: Phaser.Tilemaps.TilemapLayer;
+  private readonly world: World;
+
+  constructor(scene: Phaser.Scene, world: World) {
+    this.world = world;
+    // Walls first, so that they are drawn behind the blocks.
+    this.wallLayer = this.createLayer(scene, (x, y) => this.wallIndex(x, y));
+    this.blockLayer = this.createLayer(scene, (x, y) => this.blockIndex(x, y));
+
+    const solid = ALL_BLOCKS.filter((block) => block.solid);
+    this.blockLayer.setCollision(
+      solid.flatMap((block) => [
+        getTileIndex(block),
+        ...(block.smartTile
+          ? Array.from({ length: SHAPE_COUNT }, (_, shape) => getTileIndex(block, shape))
+          : []),
+      ]),
+    );
+  }
+
+  /** Call after a tile changed. Also redraws its neighbours, as their shape may change. */
+  refresh(tileX: number, tileY: number): void {
+    for (let y = tileY - 1; y <= tileY + 1; y++) {
+      for (let x = tileX - 1; x <= tileX + 1; x++) {
+        if (!this.world.inBounds(x, y)) continue;
+        this.setTile(this.wallLayer, x, y, this.wallIndex(x, y));
+        this.setTile(this.blockLayer, x, y, this.blockIndex(x, y));
+      }
+    }
+  }
+
+  /** Position in the tileset of what is showing at a tile: its block, or if there is none, its wall. */
+  getIndex(x: number, y: number): number | undefined {
+    const tile = this.blockLayer.getTileAt(x, y) ?? this.wallLayer.getTileAt(x, y);
+    return tile?.index;
+  }
+
+  /** Whether the sky shows anywhere in a part of the world, given in pixels. */
+  isSkyVisible({ left, right, top, bottom }: Phaser.Geom.Rectangle): boolean {
+    // One tile extra on every side, as the camera may still move this frame.
+    const startX = Math.max(Math.floor(left / TILE_SIZE) - 1, 0);
+    const endX = Math.min(Math.floor(right / TILE_SIZE) + 1, this.world.width - 1);
+    const startY = Math.max(Math.floor(top / TILE_SIZE) - 1, 0);
+    const endY = Math.min(Math.floor(bottom / TILE_SIZE) + 1, this.world.height - 1);
+    for (let y = startY; y <= endY; y++) {
+      for (let x = startX; x <= endX; x++) {
+        if (!isOpaque(this.getIndex(x, y) ?? EMPTY) && !this.hasOpaqueWall(x, y)) return true;
+      }
+    }
+    return false;
+  }
+
+  private hasOpaqueWall(x: number, y: number): boolean {
+    return isOpaque(this.wallLayer.getTileAt(x, y)?.index ?? EMPTY);
+  }
+
+  private setTile(layer: Phaser.Tilemaps.TilemapLayer, x: number, y: number, index: number): void {
+    if ((layer.getTileAt(x, y)?.index ?? EMPTY) === index) return;
+    if (index === EMPTY) layer.removeTileAt(x, y);
+    else layer.putTileAt(index, x, y);
+  }
+
+  private blockIndex(x: number, y: number): number {
+    return this.tileIndex(x, y, (tx, ty) => this.world.getBlock(tx, ty));
+  }
+
+  private wallIndex(x: number, y: number): number {
+    // Don't waste time on drawing walls that are completely behind a block.
+    if (isOpaque(this.blockIndex(x, y))) return EMPTY;
+    return this.tileIndex(x, y, (tx, ty) => getBlock(this.world.getWallId(tx, ty)));
+  }
+
+  private tileIndex(x: number, y: number, blockAt: (x: number, y: number) => Block | undefined): number {
+    const block = blockAt(x, y);
+    if (!block) return EMPTY;
+    if (!block.smartTile) return getTileIndex(block);
+
+    // Connects to any kind of block, but not to non-solid ones like the main door.
+    // There are no edges along the border of the world either.
+    const shape = getShape(
+      (dx, dy) =>
+        !this.world.inBounds(x + dx, y + dy) || blockAt(x + dx, y + dy)?.solid === block.solid,
+    );
+    return getTileIndex(block, shape);
+  }
+
+  private createLayer(
+    scene: Phaser.Scene,
+    indexAt: (x: number, y: number) => number,
+  ): Phaser.Tilemaps.TilemapLayer {
+    const data = Array.from({ length: this.world.height }, (_, y) =>
+      Array.from({ length: this.world.width }, (_, x) => indexAt(x, y)),
+    );
+    const map = scene.make.tilemap({ data, tileWidth: TILE_SIZE, tileHeight: TILE_SIZE });
+    const tileset = map.addTilesetImage(
+      TILESET_KEY,
+      TILESET_KEY,
+      TILE_SIZE,
+      TILE_SIZE,
+      TILE_MARGIN,
+      TILE_SPACING,
+    )!;
+    return map.createLayer(0, tileset) as Phaser.Tilemaps.TilemapLayer;
+  }
+}

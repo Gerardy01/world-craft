@@ -1,0 +1,22 @@
+.fullscreen-control {
+  --size: 44px;
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+}
+
+.fullscreen-hint {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 230px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.75);
+  color: #fff;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+.fullscreen-hint[hidden] {
+  display: none;
+}

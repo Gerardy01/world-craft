@@ -1,0 +1,8 @@
+{
+  "name": "World Craft",
+  "short_name": "World Craft",
+  "start_url": "/",
+  "display": "fullscreen",
+  "background_color": "#87ceeb",
+  "theme_color": "#87ceeb"
+}
