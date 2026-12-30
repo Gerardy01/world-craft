@@ -58,6 +58,12 @@ export class DroppedItemSprites {
     });
   }
 
+  /** Forgets all sprites; `update` makes them again where needed. */
+  clear(): void {
+    for (const sprite of this.sprites.values()) sprite.destroy();
+    this.sprites.clear();
+  }
+
   private createSprite({ id, itemId, x, y }: DroppedItem): Phaser.GameObjects.Image {
     const sprite = this.scene.add
       .image(x, y, getItemTexture(this.scene, itemId))

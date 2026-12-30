@@ -1,73 +1,64 @@
-import type { InventoryStore, ItemStack } from './InventoryStore';
+import { getStats } from '../items/items';
+import type { PlayerStats } from '../items/stats';
+import type { ItemStack } from '../net/protocol';
 
 /**
- * The player's items as the game sees them. Changes show immediately and are sent to
- * the store, whose answer then wins, so playing doesn't wait for the network.
+ * The player's items. The server decides what those are; blocks that were just placed
+ * are already taken off here, so that playing doesn't wait for its answer.
  */
 export class Inventory {
-  private readonly store: InventoryStore;
   private readonly onChange: (stacks: readonly ItemStack[]) => void;
-  private stacks: ItemStack[] = [];
-  /** Requests still waiting for an answer. */
-  private pending = 0;
+  /** As last heard from the server. */
+  private known: ItemStack[] = [];
+  /** Number of items used that the server hasn't answered to yet, by item id. */
+  private used = new Map<number, number>();
 
-  constructor(store: InventoryStore, onChange: (stacks: readonly ItemStack[]) => void) {
-    this.store = store;
+  constructor(onChange: (stacks: readonly ItemStack[]) => void) {
     this.onChange = onChange;
-    void this.sync(store.load());
   }
 
   count(itemId: number): number {
-    return this.stacks.find((s) => s.itemId === itemId)?.count ?? 0;
+    const known = this.known.find((stack) => stack.itemId === itemId)?.count ?? 0;
+    return Math.max(known - (this.used.get(itemId) ?? 0), 0);
   }
 
-  add(itemId: number, count = 1): void {
-    this.change(itemId, count);
-    void this.sync(this.store.add(itemId, count));
+  /** Ids of the items the player has equipped. */
+  get equipped(): number[] {
+    return this.known.filter(({ equipped }) => equipped).map(({ itemId }) => itemId);
   }
 
-  /** Returns false, changing nothing, if there are not enough items. */
-  remove(itemId: number, count = 1): boolean {
-    if (this.count(itemId) < count) return false;
-    this.change(itemId, -count);
-    void this.sync(this.store.remove(itemId, count));
-    return true;
+  get stats(): PlayerStats {
+    return getStats(this.equipped);
   }
 
-  private change(itemId: number, amount: number): void {
-    const stack = this.stacks.find((s) => s.itemId === itemId);
-    if (stack) stack.count += amount;
-    else this.stacks.push({ itemId, count: amount });
-    this.replace(this.stacks.filter((s) => s.count > 0));
+  /** What the server says the player has. */
+  update(stacks: ItemStack[]): void {
+    this.known = stacks;
+    this.changed();
   }
 
-  private async sync(request: Promise<ItemStack[]>): Promise<void> {
-    this.pending++;
-    let stacks: ItemStack[] | undefined;
-    try {
-      stacks = await request;
-    } catch (error) {
-      console.warn('Inventory request failed', error);
-    }
-    this.pending--;
-    // Earlier answers don't include the changes still on their way.
-    if (this.pending > 0) return;
-    if (stacks) this.replace(stacks);
-    else await this.reload();
+  /** Uses one item, while asking the server. Once that answers, call `answered`. */
+  use(itemId: number): void {
+    this.used.set(itemId, (this.used.get(itemId) ?? 0) + 1);
+    this.changed();
   }
 
-  /** Drops changes the store refused. */
-  private async reload(): Promise<void> {
-    try {
-      const stacks = await this.store.load();
-      if (this.pending === 0) this.replace(stacks);
-    } catch (error) {
-      console.warn('Could not load the inventory', error);
-    }
+  answered(itemId: number, stacks: ItemStack[]): void {
+    this.used.set(itemId, (this.used.get(itemId) ?? 0) - 1);
+    this.update(stacks);
   }
 
-  private replace(stacks: ItemStack[]): void {
-    this.stacks = stacks;
-    this.onChange(stacks);
+  /** Starts over, no longer expecting any answers. */
+  reset(stacks: ItemStack[]): void {
+    this.used.clear();
+    this.update(stacks);
+  }
+
+  private changed(): void {
+    this.onChange(
+      this.known
+        .map((stack) => ({ ...stack, count: this.count(stack.itemId) }))
+        .filter(({ count }) => count > 0),
+    );
   }
 }

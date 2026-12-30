@@ -1,0 +1,135 @@
+/* Registered as a length so that it can be animated. */
+@property --inventory-rise {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* On the body because the touch buttons are placed by these too. */
+body {
+  --slot-size: 48px;
+  --inventory-handle: 26px;
+  --inventory-bottom: calc(8px + env(safe-area-inset-bottom));
+  --inventory-height: calc(
+    var(--inventory-handle) + var(--slot-size) + var(--inventory-rise) + var(--inventory-bottom)
+  );
+  transition: --inventory-rise 0.2s ease-out;
+}
+
+body.inventory-dragging {
+  transition: none;
+}
+
+.inventory {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  max-width: 640px;
+  height: var(--inventory-height);
+  margin: 0 auto;
+  padding: 0 8px;
+  border-radius: 14px 14px 0 0;
+  background: rgb(16 24 38 / 0.6);
+}
+
+.inventory-handle {
+  display: block;
+  width: 100%;
+  height: var(--inventory-handle);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.inventory-handle::before {
+  content: '';
+  display: block;
+  width: 56px;
+  height: 5px;
+  margin: auto;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.7);
+}
+
+.inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--slot-size));
+  gap: 6px;
+  justify-content: center;
+  height: calc(var(--slot-size) + var(--inventory-rise));
+  overflow: hidden;
+  touch-action: none;
+  scrollbar-width: none;
+}
+
+.inventory-grid.scrollable {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.inventory-slot {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--slot-size);
+  height: var(--slot-size);
+  padding: 0;
+  border: 2px solid rgb(255 255 255 / 0.5);
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.35);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.inventory-slot.empty {
+  border-color: rgb(255 255 255 / 0.15);
+  background: rgb(0 0 0 / 0.2);
+}
+
+.inventory-slot.selected {
+  border-color: #ffd23f;
+  background: rgb(0 0 0 / 0.6);
+}
+
+.inventory-slot canvas,
+.inventory-slot svg {
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: auto;
+  fill: #fff;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.inventory-count {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  color: #fff;
+  font: bold 13px system-ui, sans-serif;
+  text-shadow: 0 0 2px #000, 0 1px 2px #000;
+  pointer-events: none;
+}
+
+/* On an item that is being worn or held. */
+.inventory-slot .inventory-tick {
+  display: none;
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  box-sizing: border-box;
+  width: 17px;
+  height: 17px;
+  padding: 3px;
+  border-radius: 0 6px 0 6px;
+  background: #35b34a;
+}
+
+.inventory-slot.equipped .inventory-tick {
+  display: block;
+}

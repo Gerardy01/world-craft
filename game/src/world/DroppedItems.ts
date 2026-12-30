@@ -1,4 +1,4 @@
-import { DROPPED_ITEM_SIZE, TILE_SIZE } from '../config';
+import { DROPPED_ITEM_SIZE } from '../config';
 import type { TileArea } from './reach';
 
 export interface DroppedItem {
@@ -11,30 +11,24 @@ export interface DroppedItem {
 }
 
 /**
- * Items floating in the world, waiting to be picked up. Like World this is pure
- * data, because the server will have to decide who picks up what.
+ * Items floating in the world, waiting to be picked up. The server
+ * decides what is dropped and who picks it up; the game keeps a copy.
  */
 export class DroppedItems {
   private items: DroppedItem[];
-  private nextId: number;
 
   constructor(items: DroppedItem[] = []) {
     this.items = [...items];
-    this.nextId = items.reduce((max, { id }) => Math.max(max, id), 0) + 1;
   }
 
-  /** Drops an item in a tile, slightly off-centre so that several stay visible. */
-  drop(itemId: number, tileX: number, tileY: number, count = 1): DroppedItem {
-    const spread = TILE_SIZE - DROPPED_ITEM_SIZE;
-    const offset = () => DROPPED_ITEM_SIZE / 2 + Math.random() * spread;
-    const item: DroppedItem = {
-      id: this.nextId++,
-      itemId,
-      count,
-      x: tileX * TILE_SIZE + offset(),
-      y: tileY * TILE_SIZE + offset(),
-    };
+  add(item: DroppedItem): void {
     this.items.push(item);
+  }
+
+  /** Returns the removed item, if there was one with this id. */
+  remove(id: number): DroppedItem | undefined {
+    const item = this.items.find((other) => other.id === id);
+    if (item) this.items = this.items.filter((other) => other !== item);
     return item;
   }
 
@@ -45,12 +39,5 @@ export class DroppedItems {
       ({ x, y }) =>
         x + half > area.left && x - half < area.right && y + half > area.top && y - half < area.bottom,
     );
-  }
-
-  /** Removes and returns the items touching a body (in pixels). */
-  pickUp(body: TileArea): DroppedItem[] {
-    const touched = this.inArea(body);
-    if (touched.length > 0) this.items = this.items.filter((item) => !touched.includes(item));
-    return touched;
   }
 }

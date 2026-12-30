@@ -1,0 +1,112 @@
+import type { DroppedItem } from '../world/DroppedItems';
+
+// Everything that goes over the live connection. The server has the same in
+// server/src/game/protocol.ts: change both.
+
+/** Path of the connection, on the same address as the game itself. */
+export const SOCKET_PATH = '/api/socket';
+
+/** A whole world: only plain values and arrays, so it can be sent and saved as it is. */
+export interface WorldData {
+  name: string;
+  /** In tiles. */
+  width: number;
+  height: number;
+  /** Tile holding the main door. */
+  spawn: { x: number; y: number };
+  /**
+   * Block id of every tile, row by row from the top left, with 0 for air. So tile
+   * (x, y) is at `y * width + x`.
+   */
+  blocks: number[];
+  /** Same for the walls behind them. */
+  walls: number[];
+  droppedItems: DroppedItem[];
+}
+
+export interface ItemStack {
+  /** Id of a block, or of something in EQUIPMENT_DATA. */
+  itemId: number;
+  count: number;
+  equipped: boolean;
+}
+
+/** What is in a tile, and how many hit points its front-most block has lost. */
+export interface TileState {
+  x: number;
+  y: number;
+  blockId: number;
+  wallId: number;
+  damage: number;
+}
+
+export interface PlayerPosition {
+  /** Number of this player in the world, for as long as they are in it. */
+  id: number;
+  /** Top left of the player's collision box, in pixels. */
+  x: number;
+  y: number;
+  /** 1 for right, -1 for left. */
+  facing: 1 | -1;
+}
+
+export interface PlayerInfo extends PlayerPosition {
+  name: string;
+  /** Ids of the items they have equipped. */
+  equipped: number[];
+}
+
+/** All there is to know when entering a world. After that, only changes are sent. */
+export interface WorldSnapshot {
+  world: WorldData;
+  /** Tiles that have been hit but not broken. */
+  damaged: TileState[];
+  you: PlayerInfo;
+  /** The others. */
+  players: PlayerInfo[];
+  inventory: ItemStack[];
+  /** Whether this player may use the dev tool. */
+  devTool: boolean;
+}
+
+export type JoinResult = { ok: true; snapshot: WorldSnapshot } | { ok: false; code: string };
+
+export interface PlaceResult {
+  tile: TileState;
+  inventory: ItemStack[];
+}
+
+/** Why the server ended a player's visit. */
+export type KickReason = 'otherDevice' | 'passwordChanged';
+
+/** What the game can ask of the server. It answers through `done`, also if it refuses. */
+export interface ClientEvents {
+  join(worldName: string, done: (result: JoinResult) => void): void;
+  move(x: number, y: number, facing: 1 | -1): void;
+  hit(x: number, y: number, done: (tile: TileState) => void): void;
+  place(x: number, y: number, blockId: number, done: (result: PlaceResult) => void): void;
+  /** Equips an item, or puts it away. The answer is an `inventory`. */
+  equip(itemId: number, equipped: boolean): void;
+  /** The player got hurt, or died of it. Only for the others to see. */
+  hurt(died: boolean): void;
+  /** The dev tool: gives one of DEV_ITEMS. The answer is an `inventory`. */
+  devGive(itemId: number): void;
+}
+
+/** What the server tells the players in a world. */
+export interface ServerEvents {
+  /** Another player changed a tile. `hit` says whether that was by hitting it. */
+  tile(tile: TileState, hit: boolean, playerId: number): void;
+  itemDropped(item: DroppedItem): void;
+  itemPickedUp(itemId: number, playerId: number): void;
+  /** The player's own items. */
+  inventory(stacks: ItemStack[]): void;
+  playerJoined(player: PlayerInfo): void;
+  playerLeft(playerId: number): void;
+  playerEquipped(playerId: number, equipped: number[]): void;
+  playerHurt(playerId: number, died: boolean): void;
+  playersMoved(players: PlayerPosition[]): void;
+  /** The player has to be here: the server refused their last move. */
+  moveTo(x: number, y: number): void;
+  kicked(reason: KickReason): void;
+}
