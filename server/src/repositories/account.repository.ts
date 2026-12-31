@@ -3,6 +3,8 @@ import { Account } from '@/models';
 
 export interface IAccountRepository {
   findOneById(id: string): Promise<Account | null>;
+  /** Only with their names. Without the ones that don't exist. */
+  findNames(ids: string[]): Promise<Account[]>;
   findOneByEmail(email: string): Promise<Account | null>;
   findOneByUsername(username: string): Promise<Account | null>;
   create(record: { email: string; password: string }): Promise<Account>;
@@ -13,6 +15,11 @@ export interface IAccountRepository {
 export class AccountRepository implements IAccountRepository {
   async findOneById(id: string): Promise<Account | null> {
     return await Account.findByPk(id);
+  }
+
+  async findNames(ids: string[]): Promise<Account[]> {
+    if (ids.length === 0) return [];
+    return await Account.findAll({ where: { id: ids }, attributes: ['id', 'username'] });
   }
 
   async findOneByEmail(email: string): Promise<Account | null> {

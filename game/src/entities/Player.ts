@@ -39,6 +39,11 @@ export function toSpriteCentre({ x, y }: { x: number; y: number }): { x: number;
   return { x: x + PLAYER_HITBOX_WIDTH / 2, y: y + PLAYER_HITBOX_HEIGHT - TILE_SIZE / 2 };
 }
 
+/** The other way around. */
+export function fromSpriteCentre({ x, y }: { x: number; y: number }): { x: number; y: number } {
+  return { x: x - PLAYER_HITBOX_WIDTH / 2, y: y - PLAYER_HITBOX_HEIGHT + TILE_SIZE / 2 };
+}
+
 /** The player's own body: walks, jumps and collides. It has no looks; those are up to `Character`. */
 export class Player extends Phaser.GameObjects.Zone {
   declare body: Phaser.Physics.Arcade.Body;

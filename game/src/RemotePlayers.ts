@@ -2,9 +2,9 @@ import type Phaser from 'phaser';
 import { TILE_SIZE } from './config';
 import type { PlayerInfo, PlayerPosition } from './net/protocol';
 import { getPlayerBox } from './world/playerBox';
-import { overlapsTile } from './world/reach';
+import { overlapsTile, type TileArea } from './world/reach';
 import { Character } from './entities/Character';
-import { toSpriteCentre } from './entities/Player';
+import { fromSpriteCentre, toSpriteCentre } from './entities/Player';
 import { NameLabel } from './NameLabel';
 
 /**
@@ -21,7 +21,7 @@ const JUMP_DISTANCE = 4 * TILE_SIZE;
 
 interface RemotePlayer {
   name: string;
-  /** Whether the owner of the world lets them build. */
+  /** Of this world. */
   coAdmin: boolean;
   character: Character;
   facing: 1 | -1;
@@ -55,6 +55,7 @@ export class RemotePlayers {
     character.setEquipped(equipped);
     const label = new NameLabel(this.scene, name, centre, () => this.onWrench(name));
     label.showOwner(this.owner);
+    label.showCoAdmin(coAdmin);
     label.showWrench(this.wrenchShown);
     this.container.add(character);
     this.players.set(id, {
@@ -78,13 +79,17 @@ export class RemotePlayers {
     for (const player of this.players.values()) {
       player.label.showOwner(owner);
       // They were the co-admins of someone.
-      if (owner === null) player.coAdmin = false;
+      if (owner !== null) continue;
+      player.coAdmin = false;
+      player.label.showCoAdmin(false);
     }
   }
 
   setCoAdmin(id: number, coAdmin: boolean): void {
     const player = this.players.get(id);
-    if (player) player.coAdmin = coAdmin;
+    if (!player) return;
+    player.coAdmin = coAdmin;
+    player.label.showCoAdmin(coAdmin);
   }
 
   /** Undefined if there is no player here with this name. */
@@ -157,6 +162,11 @@ export class RemotePlayers {
       const onGround = Math.abs(velocityY) < GROUND_SPEED;
       character.animate({ facing, velocityX, velocityY, onGround }, delta);
     }
+  }
+
+  /** The bodies of everyone, in pixels, where they are drawn. */
+  getShownBoxes(): TileArea[] {
+    return [...this.players.values()].map(({ character }) => getPlayerBox(fromSpriteCentre(character)));
   }
 
   /** Where a player is drawn. */

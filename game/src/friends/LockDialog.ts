@@ -1,32 +1,27 @@
-import type { BannedPlayer } from '../net/protocol';
+import type { WorldMembers } from '../net/protocol';
 import { createActionButton } from './friendButtons';
 import { createHeading, createList, createRow, createText, FriendDialog } from './FriendDialog';
 
 const MINUTE = 60 * 1000;
 
-/** What the owner can ask about their world. These throw an ApiError with a message for the player. */
-export interface BanActions {
-  getBans(): Promise<BannedPlayer[]>;
-  /** Returns who is still banned. */
-  unban(name: string): Promise<BannedPlayer[]>;
+/** What the owner can do with their lock. These throw an ApiError with a message for the player. */
+export interface LockActions {
+  getMembers(): Promise<WorldMembers>;
+  setCoAdmin(name: string, coAdmin: boolean): Promise<void>;
+  /** Returns how that is afterwards. */
+  unban(name: string): Promise<WorldMembers>;
 }
 
 /** About the world lock, opened with the wrench on it. Only for the owner. */
 export class LockDialog {
-  private readonly actions: BanActions;
+  private readonly actions: LockActions;
   private readonly dialog = new FriendDialog('World lock');
 
-  constructor(actions: BanActions) {
+  constructor(actions: LockActions) {
     this.actions = actions;
-    const { dialog } = this;
-    const load = createActionButton(
-      'Show banned players',
-      'friend-main',
-      async () => this.showBans(await actions.getBans()),
-      dialog.showProblem,
-    );
+    const load = this.createButton('Show co-admins and bans', 'friend-main', () => actions.getMembers());
     // Only stays to be pressed again if this doesn't work.
-    dialog.show(load);
+    this.dialog.show(load);
     load.click();
   }
 
@@ -34,26 +29,41 @@ export class LockDialog {
     this.dialog.close();
   }
 
-  private showBans(bans: BannedPlayer[]): void {
-    const heading = createHeading(`Banned players (${bans.length})`);
-    if (bans.length === 0) {
-      this.dialog.show(heading, createText('Nobody is banned from this world.', 'friend-note'));
-      return;
-    }
-    const rows = bans.map(({ name, timeLeft }) => {
+  private showMembers({ coAdmins, banned }: WorldMembers): void {
+    const coAdminRows = coAdmins.map((name) => {
+      const remove = this.createButton('Remove', '', async () => {
+        await this.actions.setCoAdmin(name, false);
+        return this.actions.getMembers();
+      });
+      remove.ariaLabel = `Remove co-admin ${name}`;
+      return createRow(createText(name, 'friend-name'), remove);
+    });
+    const bannedRows = banned.map(({ name, timeLeft }) => {
       const label = createText(name, 'friend-name');
       const left = document.createElement('small');
       left.textContent = `${Math.ceil(timeLeft / MINUTE)} min left`;
       label.append(left);
-      const unban = createActionButton(
-        'Unban',
-        '',
-        async () => this.showBans(await this.actions.unban(name)),
-        this.dialog.showProblem,
-      );
+      const unban = this.createButton('Unban', '', () => this.actions.unban(name));
       unban.ariaLabel = `Unban ${name}`;
       return createRow(label, unban);
     });
-    this.dialog.show(heading, createList(rows));
+    this.dialog.show(
+      createHeading(`Co-admins (${coAdmins.length})`),
+      coAdmins.length > 0
+        ? createList(coAdminRows)
+        : createText('Nobody yet. Use the wrench beside a player to add one.', 'friend-note'),
+      createHeading(`Banned players (${banned.length})`),
+      banned.length > 0 ? createList(bannedRows) : createText('Nobody is banned from this world.', 'friend-note'),
+    );
+  }
+
+  /** Shows what `action` returns. */
+  private createButton(text: string, className: string, action: () => Promise<WorldMembers>): HTMLButtonElement {
+    return createActionButton(
+      text,
+      className,
+      async () => this.showMembers(await action()),
+      this.dialog.showProblem,
+    );
   }
 }

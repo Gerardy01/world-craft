@@ -16,4 +16,14 @@ export const BLOCK_DATA = {
   soilWall: { id: 6, name: 'soil wall', hitPoints: 4, layer: 'wall' },
   /** Back to its owner when it breaks, so that nobody else can take it */
   worldLock: { id: 7, name: 'world lock', hitPoints: 15, locksWorld: true, drop: { mode: 'inventory' } },
+  entrance: { id: 8, name: 'entrance', hitPoints: 6, solid: false, lock: { locked: false, otherId: 9 } },
+  lockedEntrance: {
+    id: 9,
+    name: 'entrance',
+    hitPoints: 6,
+    solid: false,
+    membersOnly: true,
+    lock: { locked: true, otherId: 8 },
+    drop: { itemId: 8 },
+  },
 } satisfies Record<string, BlockData>;

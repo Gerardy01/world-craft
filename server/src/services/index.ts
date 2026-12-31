@@ -21,4 +21,4 @@ export const friendService = new FriendService(friendRepository, accountReposito
 export const itemService = new ItemService(itemRepository);
 export const notificationService = new NotificationService(emailProvider);
 export const progressService = new ProgressService(worldRepository, itemRepository);
-export const worldService = new WorldService(worldRepository);
+export const worldService = new WorldService(worldRepository, accountRepository);

@@ -1,10 +1,10 @@
 import { io, type Socket } from 'socket.io-client';
 import {
-  type BannedPlayer,
   type ClientEvents,
   type KickReason,
   type ServerEvents,
   SOCKET_PATH,
+  type WorldMembers,
   type WorldSnapshot,
 } from './protocol';
 import { ApiError, type ApiClient, SignedOutError } from '../api/ApiClient';
@@ -41,6 +41,9 @@ const FORWARDED = [
   'playerEquipped',
   'playerHurt',
   'playerCoAdmin',
+  'playerPulled',
+  'killed',
+  'blockLocked',
   'playerBanned',
   'playersMoved',
   'friendsChanged',
@@ -152,7 +155,20 @@ export class WorldConnection {
     this.socket.emit('devGive', ...args);
   };
 
-  /** This and the ones below are only for the owner of the world. They throw an ApiError. */
+  /** Brings a player here. Like all below, this throws an ApiError if it can't be done. */
+  async pull(name: string): Promise<void> {
+    if (!(await this.ask((socket) => socket.emitWithAck('pull', name)))) throw ApiError.fromCode('WORLD003');
+  }
+
+  async kill(name: string): Promise<void> {
+    if (!(await this.ask((socket) => socket.emitWithAck('kill', name)))) throw ApiError.fromCode('WORLD003');
+  }
+
+  async lockBlock(x: number, y: number, locked: boolean): Promise<void> {
+    const done = await this.ask((socket) => socket.emitWithAck('lockBlock', x, y, locked));
+    if (!done) throw ApiError.fromCode('WORLD004');
+  }
+
   async ban(name: string): Promise<void> {
     if (!(await this.ask((socket) => socket.emitWithAck('ban', name)))) throw ApiError.fromCode('WORLD003');
   }
@@ -162,12 +178,12 @@ export class WorldConnection {
     if (!done) throw ApiError.fromCode('WORLD003');
   }
 
-  getBans(): Promise<BannedPlayer[]> {
-    return this.ask((socket) => socket.emitWithAck('getBans'));
+  getMembers(): Promise<WorldMembers> {
+    return this.ask((socket) => socket.emitWithAck('getMembers'));
   }
 
-  /** Returns who is still banned. */
-  unban(name: string): Promise<BannedPlayer[]> {
+  /** Returns how that is afterwards. */
+  unban(name: string): Promise<WorldMembers> {
     return this.ask((socket) => socket.emitWithAck('unban', name));
   }
 

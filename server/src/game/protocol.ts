@@ -54,7 +54,7 @@ export interface PlayerInfo extends PlayerPosition {
   name: string;
   /** Ids of the items they have equipped. */
   equipped: number[];
-  /** Whether the owner of this world lets them build. */
+  /** Whether they may do nearly all that the owner of this world can. */
   coAdmin: boolean;
 }
 
@@ -62,7 +62,7 @@ export interface PlayerInfo extends PlayerPosition {
 export interface WorldAccess {
   /** Name of the player who locked the world, or null if nobody did. */
   owner: string | null;
-  /** A builder can change the world, but not its lock. Without an owner, everyone is one. */
+  /** A builder can do all but touch the lock: with an owner, that is a co-admin. Without one, it is everyone. */
   role: 'owner' | 'builder' | 'visitor';
 }
 
@@ -106,6 +106,13 @@ export interface FriendNews {
   username: string;
 }
 
+/** What the owner of a world sees about it. */
+export interface WorldMembers {
+  /** Names, also of those who aren't here. */
+  coAdmins: string[];
+  banned: BannedPlayer[];
+}
+
 /** What the game can ask of the server. It answers through `done`, also if it refuses. */
 export interface ClientEvents {
   join(worldName: string, done: (result: JoinResult) => void): void;
@@ -124,15 +131,23 @@ export interface ClientEvents {
   /** The dev tool: gives one of DEV_ITEMS. The answer is an `inventory`. */
   devGive(itemId: number): void;
   /**
-   * The rest is only for the owner of the world. Puts a player out for an hour. The answer is
-   * whether that was possible: they may have just left.
+   * Brings a player to where this one is. This and the next ones are only for the owner of the
+   * world and co-admins, and never do anything to the owner. The answer is whether it was
+   * possible: that player may have just left.
    */
+  pull(name: string, done: (ok: boolean) => void): void;
+  /** Sends a player back to the main door. */
+  kill(name: string, done: (ok: boolean) => void): void;
+  /** Puts a player out for an hour. */
   ban(name: string, done: (ok: boolean) => void): void;
-  /** Lets a player build here too, or no longer. The answer is as for `ban`. */
+  /** Locks or unlocks a block, see BlockLock. */
+  lockBlock(x: number, y: number, locked: boolean, done: (ok: boolean) => void): void;
+  /** This and the ones below are only for the owner. Makes a player who is here a co-admin, or anyone no longer one. */
   setCoAdmin(name: string, coAdmin: boolean, done: (ok: boolean) => void): void;
-  getBans(done: (bans: BannedPlayer[]) => void): void;
-  /** The answer is who is still banned. */
-  unban(name: string, done: (bans: BannedPlayer[]) => void): void;
+  /** Others get empty lists. */
+  getMembers(done: (members: WorldMembers) => void): void;
+  /** Lets a banned player enter again. The answer is as for `getMembers`. */
+  unban(name: string, done: (members: WorldMembers) => void): void;
 }
 
 /** What the server tells the players in a world. */
@@ -156,7 +171,13 @@ export interface ServerEvents {
   playerEquipped(playerId: number, equipped: number[]): void;
   playerHurt(playerId: number, died: boolean): void;
   playerCoAdmin(playerId: number, coAdmin: boolean): void;
-  /** The owner put a player out, who is still here until `playerLeft`. */
+  /** `by` is the name of who brought this player to them. The position is as in PlayerPosition. */
+  playerPulled(playerId: number, by: string, x: number, y: number): void;
+  /** The player has to die. `by` is the name of who did that. */
+  killed(by: string): void;
+  /** A block was locked or unlocked. */
+  blockLocked(tile: TileState): void;
+  /** A player was put out, who is still here until `playerLeft`. */
   playerBanned(playerId: number): void;
   playersMoved(players: PlayerPosition[]): void;
   /** The player's friends or requests are different now. With null there is nothing to tell them about it. */

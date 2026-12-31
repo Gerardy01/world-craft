@@ -18,6 +18,11 @@
   color: #6df26d;
 }
 
+/* Lighter than the owner */
+.name-label.co-admin {
+  color: #c8f9b4;
+}
+
 /* Beside the name, which stays right above the player. */
 .name-label .wrench-button {
   display: none;

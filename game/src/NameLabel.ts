@@ -44,6 +44,11 @@ export class NameLabel {
     this.element.classList.toggle('world-owner', this.name === owner);
   }
 
+  /** Turns light green if this is a co-admin of the world. */
+  showCoAdmin(coAdmin: boolean): void {
+    this.element.classList.toggle('co-admin', coAdmin);
+  }
+
   showWrench(shown: boolean): void {
     this.element.classList.toggle('with-wrench', shown);
   }

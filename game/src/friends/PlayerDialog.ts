@@ -2,10 +2,14 @@ import { createActionButton, createAnswerButtons, createConfirmButtons, getTimeL
 import { createText, FriendDialog } from './FriendDialog';
 import type { Friends } from './Friends';
 
-/** What the owner of the world can do about a player. The last two throw an ApiError with a message for the owner. */
-export interface OwnerActions {
-  /** Undefined if there is nothing to do: the world isn't theirs, or the player has left. */
+/** What the owner of the world and co-admins can do about a player. Those that return a promise throw an ApiError with a message. */
+export interface PlayerActions {
+  /** Whether the player is one now. Undefined if nothing here can be done about them, like after they left. */
   isCoAdmin(name: string): boolean | undefined;
+  pull(name: string): Promise<void>;
+  kill(name: string): Promise<void>;
+  /** Whether this player decides who is a co-admin. */
+  maySetCoAdmin(): boolean;
   setCoAdmin(name: string, coAdmin: boolean): Promise<void>;
   ban(name: string): Promise<void>;
 }
@@ -14,22 +18,24 @@ export interface OwnerActions {
 export class PlayerDialog {
   private readonly friends: Friends;
   private readonly username: string;
-  private readonly owner: OwnerActions;
+  private readonly actions: PlayerActions;
   private readonly dialog: FriendDialog;
   private readonly friendPart = document.createElement('div');
-  private readonly ownerPart = document.createElement('div');
+  private readonly powersPart = document.createElement('div');
+  /** What `powersPart` was made for. */
+  private shownCoAdmin?: boolean;
 
-  constructor(friends: Friends, username: string, owner: OwnerActions) {
+  constructor(friends: Friends, username: string, actions: PlayerActions) {
     this.friends = friends;
     this.username = username;
-    this.owner = owner;
+    this.actions = actions;
     this.dialog = new FriendDialog(username);
     this.friendPart.className = 'friend-content';
-    this.ownerPart.className = 'friend-content';
-    this.dialog.show(this.friendPart, this.ownerPart);
+    this.powersPart.className = 'friend-content';
+    this.dialog.show(this.friendPart, this.powersPart);
     friends.onChange(() => this.updateFriend(), this.dialog.signal);
     this.updateFriend();
-    this.updateOwner();
+    this.updatePowers();
     void friends.refresh();
   }
 
@@ -37,31 +43,43 @@ export class PlayerDialog {
     this.dialog.close();
   }
 
-  /** Call when what `OwnerActions.isCoAdmin` returns may have changed. */
-  updateOwner(): void {
-    const { owner, username, dialog } = this;
-    const coAdmin = owner.isCoAdmin(username);
-    this.ownerPart.hidden = coAdmin === undefined;
+  /** Call when what `PlayerActions.isCoAdmin` returns may have changed. */
+  updatePowers(): void {
+    const { actions, username, dialog } = this;
+    const coAdmin = actions.isCoAdmin(username);
+    this.powersPart.hidden = coAdmin === undefined;
     // Not for nothing: it would take away a button that is being pressed.
-    const state = String(coAdmin);
-    if (this.ownerPart.dataset.coAdmin === state) return;
-    this.ownerPart.dataset.coAdmin = state;
+    if (this.shownCoAdmin === coAdmin) return;
+    this.shownCoAdmin = coAdmin;
     if (coAdmin === undefined) {
-      this.ownerPart.replaceChildren();
+      this.powersPart.replaceChildren();
       return;
     }
-    const ban = async () => {
-      await owner.ban(username);
-      this.close();
-    };
-    this.ownerPart.replaceChildren(
+
+    // Done with this window after most of these, and what they do is behind it.
+    const createButton = (text: string, className: string, action: (name: string) => Promise<void>) =>
       createActionButton(
-        coAdmin ? 'Remove co-admin' : 'Make co-admin',
-        '',
-        () => owner.setCoAdmin(username, !coAdmin),
+        text,
+        className,
+        async () => {
+          await action(username);
+          this.close();
+        },
         dialog.showProblem,
+      );
+    const setCoAdmin = createActionButton(
+      coAdmin ? 'Remove co-admin' : 'Make co-admin',
+      '',
+      () => actions.setCoAdmin(username, !coAdmin),
+      dialog.showProblem,
+    );
+    this.powersPart.replaceChildren(
+      createButtonRow(
+        createButton('Pull', '', (name) => actions.pull(name)),
+        createButton('Kill', '', (name) => actions.kill(name)),
       ),
-      createActionButton('Ban', 'friend-danger', ban, dialog.showProblem),
+      ...(actions.maySetCoAdmin() ? [setCoAdmin] : []),
+      createButton('Ban', 'friend-danger', (name) => actions.ban(name)),
     );
   }
 
@@ -99,4 +117,11 @@ export class PlayerDialog {
         );
     }
   }
+}
+
+function createButtonRow(...buttons: HTMLElement[]): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'friend-answer';
+  row.append(...buttons);
+  return row;
 }

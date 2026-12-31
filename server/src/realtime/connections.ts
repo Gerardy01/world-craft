@@ -118,6 +118,19 @@ function handlePlayer(
 
   socket.on('devGive', (itemId) => visit?.room.devGive(visit.player, itemId));
 
+  socket.on('pull', (name, done) => {
+    if (visit && typeof done === 'function') done(visit.room.pull(visit.player, name));
+  });
+
+  socket.on('kill', (name, done) => {
+    if (visit && typeof done === 'function') done(visit.room.kill(visit.player, name));
+  });
+
+  socket.on('lockBlock', (x, y, locked, done) => {
+    if (!visit || !Number.isInteger(x) || !Number.isInteger(y)) return;
+    if (typeof locked === 'boolean' && typeof done === 'function') done(visit.room.lockBlock(visit.player, x, y, locked));
+  });
+
   socket.on('ban', (name, done) => {
     if (visit && typeof done === 'function') done(worldServer.ban(visit, name));
   });
@@ -127,8 +140,8 @@ function handlePlayer(
     done(visit.room.setCoAdmin(visit.player, name, coAdmin));
   });
 
-  socket.on('getBans', (done) => {
-    if (visit && typeof done === 'function') done(visit.room.getBans(visit.player));
+  socket.on('getMembers', (done) => {
+    if (visit && typeof done === 'function') done(visit.room.getMembers(visit.player));
   });
 
   socket.on('unban', (name, done) => {

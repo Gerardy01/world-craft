@@ -12,7 +12,7 @@ const SIGNED_OUT = 'You have been signed out. Please log in again.';
 /** What to tell a player who is back at the home screen without having left. */
 const END_NOTICES: Record<Exclude<EndReason, 'signedOut' | 'passwordChanged'>, string> = {
   otherDevice: 'You entered a world on another device or tab.',
-  banned: 'The owner banned you from this world.',
+  banned: 'You were banned from this world.',
   failed: 'The connection was lost. Please enter again.',
 };
 

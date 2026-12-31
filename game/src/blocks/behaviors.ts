@@ -1,3 +1,4 @@
+import type { WorldAccess } from '../net/protocol';
 import type { Side } from '../world/reach';
 
 /** What a behavior can do to the player touching the block. */
@@ -16,6 +17,17 @@ export interface InteractingPlayer {
   exit(): void;
 }
 
+/** What a behavior can do for the player using the wrench on the block. */
+export interface WrenchingPlayer {
+  readonly access: WorldAccess;
+  /** Shows a short message. */
+  tell(message: string): void;
+  /** Opens the window about the world lock. */
+  manageWorld(): void;
+  /** Opens the window to lock or unlock this block. */
+  manageLock(): void;
+}
+
 export interface Touch {
   player: TouchingPlayer;
   /** Side of the player's body touching the block. Undefined if inside a non-solid one. */
@@ -31,6 +43,10 @@ export interface BlockBehavior {
   onTouch?(touch: Touch): void;
   /** Called when a player standing at the block presses hit. Instead of hitting something. */
   onInteract?(player: InteractingPlayer): void;
+  /** Called when a player uses the wrench on the block, from any distance. */
+  onWrench?(player: WrenchingPlayer): void;
+  /** Goes with `onWrench`: whether to show a player with the wrench that it does something here. */
+  showsWrench?(access: WorldAccess): boolean;
 }
 
 /** A behavior as written in the block data. */
@@ -38,7 +54,9 @@ export type BehaviorData =
   | { type: 'hurt'; damage: number }
   | { type: 'bounce' }
   | { type: 'kill' }
-  | { type: 'exit' };
+  | { type: 'exit' }
+  | { type: 'worldLock' }
+  | { type: 'lockable' };
 
 class HurtBehavior implements BlockBehavior {
   private readonly damage: number;
@@ -70,6 +88,31 @@ class ExitBehavior implements BlockBehavior {
   }
 }
 
+class WorldLockBehavior implements BlockBehavior {
+  showsWrench({ role }: WorldAccess): boolean {
+    return role === 'owner';
+  }
+
+  onWrench(player: WrenchingPlayer): void {
+    if (player.access.role === 'owner') player.manageWorld();
+  }
+}
+
+/** For blocks with a `lock`. */
+class LockableBehavior implements BlockBehavior {
+  /** Also without an owner, to tell that there has to be one. */
+  showsWrench({ role }: WorldAccess): boolean {
+    return role !== 'visitor';
+  }
+
+  onWrench(player: WrenchingPlayer): void {
+    const { owner, role } = player.access;
+    if (owner === null) player.tell('Nobody owns this world. Place a world lock first to lock this.');
+    else if (role === 'visitor') player.tell(`Only ${owner} and co-admins can lock or unlock this.`);
+    else player.manageLock();
+  }
+}
+
 /** Factory: turns behavior data into the object that does it. */
 export function createBehavior(data: BehaviorData): BlockBehavior {
   switch (data.type) {
@@ -81,5 +124,9 @@ export function createBehavior(data: BehaviorData): BlockBehavior {
       return new KillBehavior();
     case 'exit':
       return new ExitBehavior();
+    case 'worldLock':
+      return new WorldLockBehavior();
+    case 'lockable':
+      return new LockableBehavior();
   }
 }

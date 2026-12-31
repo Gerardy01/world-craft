@@ -60,7 +60,33 @@ export const BLOCK_DATA = {
     name: 'world lock',
     hitPoints: 15,
     locksWorld: true,
+    behaviors: [{ type: 'worldLock' }],
     image: 'blocks/world-lock.png',
     color: { base: '#facc3a', edge: '#4a2c0a' },
+  },
+  /** A door seen from the side, that opens for whoever is in it. */
+  entrance: {
+    id: 8,
+    name: 'entrance',
+    hitPoints: 6,
+    solid: false,
+    lock: { locked: false, otherId: 9 },
+    behaviors: [{ type: 'lockable' }],
+    image: 'blocks/entrance.png',
+    opening: { frames: 5, openSound: 'doorOpen', closeSound: 'doorClose' },
+    color: { base: '#96622f', edge: '#2b1a0e' },
+  },
+  /** Looks the same: only who can pass is different. */
+  lockedEntrance: {
+    id: 9,
+    name: 'entrance',
+    hitPoints: 6,
+    solid: false,
+    membersOnly: true,
+    lock: { locked: true, otherId: 8 },
+    behaviors: [{ type: 'lockable' }],
+    image: 'blocks/entrance.png',
+    opening: { frames: 5, openSound: 'doorOpen', closeSound: 'doorClose' },
+    color: { base: '#96622f', edge: '#2b1a0e' },
   },
 } satisfies Record<string, BlockData>;

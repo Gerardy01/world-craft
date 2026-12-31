@@ -1,7 +1,7 @@
 import { AIR, getBlock } from '../blocks/blocks';
 import type { Block } from '../blocks/Block';
 import { TILE_SIZE } from '../config';
-import type { Side, TileArea } from './reach';
+import { overlapsTile, type Side, type TileArea } from './reach';
 import type { TileState, WorldData } from '../net/protocol';
 
 export type HitResult = 'none' | 'damaged' | 'broken';
@@ -106,6 +106,17 @@ export class World {
     if (stopped.up) collect({ ...inside, top: body.top - 1, bottom: body.top - 1 }, 'up');
     collect(inside);
     return touched;
+  }
+
+  /** A tile that a body (in pixels) is in, with a block that `matches`. */
+  findTile(body: TileArea, matches: (block: Block) => boolean): { x: number; y: number } | undefined {
+    for (let y = Math.floor(body.top / TILE_SIZE); y * TILE_SIZE < body.bottom; y++) {
+      for (let x = Math.floor(body.left / TILE_SIZE); x * TILE_SIZE < body.right; x++) {
+        const block = this.getBlock(x, y);
+        if (block && matches(block) && overlapsTile(body, x, y)) return { x, y };
+      }
+    }
+    return undefined;
   }
 
   /** The different kinds of blocks in an area given in pixels. */

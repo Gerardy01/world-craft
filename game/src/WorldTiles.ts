@@ -1,9 +1,9 @@
 import type Phaser from 'phaser';
 import type { Block } from './blocks/Block';
 import { ALL_BLOCKS, getBlock } from './blocks/blocks';
-import { getShape, SHAPE_COUNT } from './blocks/smartTile';
+import { getShape } from './blocks/smartTile';
 import { TILE_SIZE } from './config';
-import { getTileIndex, isOpaque, TILE_MARGIN, TILE_SPACING, TILESET_KEY } from './textures';
+import { getTileIndex, getTileIndexes, isOpaque, TILE_MARGIN, TILE_SPACING, TILESET_KEY } from './textures';
 import type { World } from './world/World';
 
 /** Phaser's index for "no tile". */
@@ -15,6 +15,8 @@ export class WorldTiles {
   readonly blockLayer: Phaser.Tilemaps.TilemapLayer;
   private readonly wallLayer: Phaser.Tilemaps.TilemapLayer;
   private readonly world: World;
+  /** Of blocks that aren't closed, by tile. */
+  private readonly frames = new Map<string, number>();
 
   constructor(scene: Phaser.Scene, world: World) {
     this.world = world;
@@ -22,15 +24,24 @@ export class WorldTiles {
     this.wallLayer = this.createLayer(scene, (x, y) => this.wallIndex(x, y));
     this.blockLayer = this.createLayer(scene, (x, y) => this.blockIndex(x, y));
 
-    const solid = ALL_BLOCKS.filter((block) => block.solid);
-    this.blockLayer.setCollision(
-      solid.flatMap((block) => [
-        getTileIndex(block),
-        ...(block.smartTile
-          ? Array.from({ length: SHAPE_COUNT }, (_, shape) => getTileIndex(block, shape))
-          : []),
-      ]),
+    this.setSolid(
+      ALL_BLOCKS.filter((block) => block.solid),
+      true,
     );
+  }
+
+  /** Whether players collide with these blocks. */
+  setSolid(blocks: Block[], solid: boolean): void {
+    this.blockLayer.setCollision(blocks.flatMap(getTileIndexes), solid);
+  }
+
+  /** Shows a block that opens this far open, see BlockOpening. */
+  setFrame(x: number, y: number, frame: number): void {
+    const key = `${x},${y}`;
+    if ((this.frames.get(key) ?? 0) === frame) return;
+    if (frame === 0) this.frames.delete(key);
+    else this.frames.set(key, frame);
+    this.setTile(this.blockLayer, x, y, this.blockIndex(x, y));
   }
 
   /** Call after a tile changed. Also redraws its neighbours, as their shape may change. */
@@ -88,6 +99,7 @@ export class WorldTiles {
   private tileIndex(x: number, y: number, blockAt: (x: number, y: number) => Block | undefined): number {
     const block = blockAt(x, y);
     if (!block) return EMPTY;
+    if (block.opening) return getTileIndex(block, this.frames.get(`${x},${y}`) ?? 0);
     if (!block.smartTile) return getTileIndex(block);
 
     // Connects to any kind of block, but not to non-solid ones like the main door.

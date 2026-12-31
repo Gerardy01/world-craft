@@ -3,13 +3,13 @@ import { getBlock } from '@/game/blocks/blocks';
 import { TILE_SIZE } from '@/game/config';
 import { DEV_ITEMS } from '@/game/items/devItems';
 import type {
-  BannedPlayer,
   ClientEvents,
   PlayerInfo,
   PlayerPosition,
   ServerEvents,
   TileState,
   WorldData,
+  WorldMembers,
   WorldSnapshot,
 } from '@/game/protocol';
 import { type DroppedItem, DroppedItems } from '@/game/world/DroppedItems';
@@ -41,7 +41,7 @@ export interface RoomPlayer extends PlayerPosition {
   /** A bit over how fast the game itself does these */
   hits: TokenBucket;
   places: TokenBucket;
-  /** For equipping, dropping, trashing, getting hurt, the dev tool, and what only the owner can do */
+  /** For equipping, dropping, trashing, getting hurt, the dev tool, and using the wrench */
   changes: TokenBucket;
 }
 
@@ -181,7 +181,7 @@ export class WorldRoom {
       const tile = this.world.getTile(x, y);
       this.broadcast((other) => other.emit('tile', tile, false, player.id), player);
       if (getBlock(blockId)?.locksWorld) {
-        this.setOwners({ admin: { id: player.accountId, name: player.name }, subAdminIds: [], bans: [] });
+        this.setOwners({ admin: { id: player.accountId, name: player.name }, coAdmins: [], bans: [] });
       }
     }
     return this.world.getTile(x, y);
@@ -218,20 +218,55 @@ export class WorldRoom {
     if (item && mayUseDevTool(player) && player.changes.take()) this.give(player, itemId, item.count);
   }
 
+  /** Returns false if this player can't do that */
+  pull(player: RoomPlayer, name: string): boolean {
+    const target = this.findOther(player, name);
+    if (!target || !this.mayCommand(player, target)) return false;
+    const { x, y } = player;
+    target.x = x;
+    target.y = y;
+    // They didn't get here by moving
+    target.movement = new MovementLimit();
+    this.moved.add(target);
+    this.broadcast((other) => other.emit('playerPulled', target.id, player.name, x, y));
+    this.pickUpItems(target);
+    return true;
+  }
+
+  /** Like `pull`. Health is up to the game, so that is what lets them die. */
+  kill(player: RoomPlayer, name: string): boolean {
+    const target = this.findOther(player, name);
+    if (!target || !this.mayCommand(player, target)) return false;
+    target.socket.emit('killed', player.name);
+    return true;
+  }
+
+  /** Returns false if this player can't do that, or it is not a block that can be locked */
+  lockBlock(player: RoomPlayer, x: number, y: number, locked: boolean): boolean {
+    const lock = this.world.getBlock(x, y)?.lock;
+    if (!lock || !this.mayManage(player)) return false;
+    if (lock.locked === locked) return true;
+    this.world.setBlockId(x, y, lock.otherId);
+    this.dirty = true;
+    const tile = this.world.getTile(x, y);
+    this.broadcast((other) => other.emit('blockLocked', tile));
+    return true;
+  }
+
   /** Undefined if they may enter */
   getBan(accountId: string): Ban | undefined {
     return getActiveBans(this.owners).find(({ id }) => id === accountId);
   }
 
   /** Returns who is banned now, and has to be put out. Undefined if this player can't ban them. */
-  ban(owner: RoomPlayer, name: string): RoomPlayer | undefined {
-    const target = this.findOther(owner, name);
-    if (!target || !this.mayManage(owner)) return undefined;
+  ban(player: RoomPlayer, name: string): RoomPlayer | undefined {
+    const target = this.findOther(player, name);
+    if (!target || !this.mayCommand(player, target)) return undefined;
     const { id, name: bannedName, accountId } = target;
     this.owners = {
       ...this.owners,
-      // Coming back later, they shouldn't be able to build
-      subAdminIds: this.owners.subAdminIds.filter((other) => other !== accountId),
+      // Banned by the owner, they are no co-admin when they come back. Another co-admin can't decide that.
+      coAdmins: this.owners.coAdmins.filter((member) => member.id !== accountId || !this.isOwner(player)),
       bans: [...getActiveBans(this.owners), { id: accountId, name: bannedName, until: Date.now() + BAN_TIME }],
     };
     this.dirty = true;
@@ -239,30 +274,38 @@ export class WorldRoom {
     return target;
   }
 
-  unban(owner: RoomPlayer, name: string): BannedPlayer[] {
-    if (this.mayManage(owner)) {
+  unban(player: RoomPlayer, name: string): WorldMembers {
+    if (this.isOwner(player) && player.changes.take()) {
       this.owners = { ...this.owners, bans: getActiveBans(this.owners).filter((ban) => ban.name !== name) };
       this.dirty = true;
     }
-    return this.getBans(owner);
+    return this.getMembers(player);
   }
 
   /** Nobody, for a player who doesn't own the world */
-  getBans(owner: RoomPlayer): BannedPlayer[] {
-    if (!this.isOwner(owner)) return [];
-    return getActiveBans(this.owners).map(({ name, until }) => ({ name, timeLeft: until - Date.now() }));
+  getMembers(player: RoomPlayer): WorldMembers {
+    if (!this.isOwner(player)) return { coAdmins: [], banned: [] };
+    return {
+      coAdmins: this.owners.coAdmins.map((member) => member.name),
+      banned: getActiveBans(this.owners).map(({ name, until }) => ({ name, timeLeft: until - Date.now() })),
+    };
   }
 
   /** Returns false if this player can't do that */
-  setCoAdmin(owner: RoomPlayer, name: string, coAdmin: boolean): boolean {
-    const target = this.findOther(owner, name);
-    if (!target || !this.mayManage(owner)) return false;
-    const { id, accountId, socket } = target;
-    const others = this.owners.subAdminIds.filter((other) => other !== accountId);
-    this.owners = { ...this.owners, subAdminIds: coAdmin ? [...others, accountId] : others };
+  setCoAdmin(player: RoomPlayer, name: string, coAdmin: boolean): boolean {
+    const target = this.findOther(player, name);
+    // They only have to be here to become one
+    const accountId = target?.accountId ?? this.owners.coAdmins.find((member) => member.name === name)?.id;
+    if (!accountId || (coAdmin && !target)) return false;
+    if (!this.isOwner(player) || !player.changes.take()) return false;
+
+    const others = this.owners.coAdmins.filter((member) => member.id !== accountId);
+    this.owners = { ...this.owners, coAdmins: coAdmin ? [...others, { id: accountId, name }] : others };
     this.dirty = true;
-    this.broadcast((other) => other.emit('playerCoAdmin', id, coAdmin));
-    socket.emit('access', getAccess(this.owners, accountId));
+    if (target) {
+      this.broadcast((other) => other.emit('playerCoAdmin', target.id, coAdmin));
+      target.socket.emit('access', getAccess(this.owners, accountId));
+    }
     return true;
   }
 
@@ -323,9 +366,15 @@ export class WorldRoom {
     return this.owners.admin?.id === accountId;
   }
 
-  /** Whether a player can change something now that only the owner can */
+  /** Whether a player can use the wrench now, for what both the owner and co-admins can do */
   private mayManage(player: RoomPlayer): boolean {
-    return this.isOwner(player) && player.changes.take();
+    const { owner, role } = getAccess(this.owners, player.accountId);
+    return owner !== null && role !== 'visitor' && player.changes.take();
+  }
+
+  /** Same for using it on another player. Nobody can on the owner. */
+  private mayCommand(player: RoomPlayer, target: RoomPlayer): boolean {
+    return !this.isOwner(target) && this.mayManage(player);
   }
 
   private findOther(player: RoomPlayer, name: string): RoomPlayer | undefined {
@@ -334,7 +383,7 @@ export class WorldRoom {
 
   private toInfo(player: RoomPlayer): PlayerInfo {
     const { name, accountId, inventory } = player;
-    const coAdmin = this.owners.subAdminIds.includes(accountId);
+    const coAdmin = this.owners.coAdmins.some((member) => member.id === accountId);
     return { ...toPosition(player), name, equipped: inventory.equipped, coAdmin };
   }
 

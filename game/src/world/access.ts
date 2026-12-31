@@ -14,3 +14,8 @@ export function mayPlace({ owner, role }: WorldAccess, block: Block): boolean {
   if (owner === null) return true;
   return role !== 'visitor' && !block.locksWorld;
 }
+
+/** Whether a player can't pass through this block. The server leaves that to the game, like all walking. */
+export function isSolidFor({ role }: WorldAccess, block: Block): boolean {
+  return block.solid || (block.membersOnly && role === 'visitor');
+}

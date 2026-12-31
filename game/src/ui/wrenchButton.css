@@ -11,14 +11,10 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.wrench-button.on-lock {
+.wrench-button.on-block {
   position: fixed;
   top: 0;
   left: 0;
-}
-
-.wrench-button[hidden] {
-  display: none;
 }
 
 /* More room for fingers than it looks */

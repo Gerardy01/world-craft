@@ -28,6 +28,13 @@ const SOUNDS = {
   hurt: { file: 'sounds/hurt.wav', volume: 0.4, variation: 0.05 },
   /** The Wilhelm scream, from Wikimedia Commons (File:Wilhelm_Scream.ogg), where it is listed as CC0. */
   die: { file: 'sounds/die.wav', volume: 0.3 },
+  /** Being pulled to another player. */
+  pull: { file: 'sounds/pull.wav', volume: 0.45, variation: 0.05 },
+  /** Blocks that open, see BlockOpening. */
+  doorOpen: { file: 'sounds/door-open.wav', volume: 0.4, variation: 0.06 },
+  doorClose: { file: 'sounds/door-close.wav', volume: 0.35, variation: 0.06 },
+  /** A block being locked or unlocked. */
+  latch: { file: 'sounds/latch.wav', volume: 0.5, variation: 0.05 },
   /** A hammer coming down, for everyone in the world. */
   ban: { file: 'sounds/ban.wav', volume: 0.55 },
   door: { file: 'sounds/door.wav', volume: 0.6 },

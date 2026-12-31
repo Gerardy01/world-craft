@@ -1,8 +1,30 @@
 import { BLOCK_RESTORE_TIME } from '../config';
-import { createBehavior, type BehaviorData, type BlockBehavior, type InteractingPlayer, type Touch } from './behaviors';
+import type { WorldAccess } from '../net/protocol';
+import type { SoundName } from '../Sounds';
+import {
+  createBehavior,
+  type BehaviorData,
+  type BlockBehavior,
+  type InteractingPlayer,
+  type Touch,
+  type WrenchingPlayer,
+} from './behaviors';
 
 /** 'wall' blocks are the background: behind the normal blocks, and never in anyone's way. */
 export type BlockLayer = 'block' | 'wall';
+
+/** How a block opens for as long as a player is in it. */
+export interface BlockOpening {
+  /** How many sprites the image has side by side, from closed to open. */
+  frames: number;
+  openSound: SoundName;
+  closeSound: SoundName;
+}
+
+export interface BlockLock {
+  locked: boolean;
+  otherId: number;
+}
 
 /** The settings of a block, as written in blockData.ts. */
 export interface BlockData {
@@ -18,10 +40,19 @@ export interface BlockData {
   solid?: boolean;
   /** Whether placing it makes the world the player's own, see world/access.ts. Defaults to false. */
   locksWorld?: boolean;
+  /** Whether only the owner of the world and co-admins can pass through, see `isSolidFor`. Defaults to false. */
+  membersOnly?: boolean;
+  /**
+   * For a block that the owner of the world can lock: whether this is its locked form, and the id of
+   * its other form. The world only stores ids, so each form is a block of its own.
+   */
+  lock?: BlockLock;
   /** What the block does to players. Defaults to nothing. */
   behaviors?: BehaviorData[];
   /** PNG in the `public` folder, e.g. 'blocks/dirt.png'. */
   image?: string;
+  /** For a block that opens. Its `image` has more than one sprite then. */
+  opening?: BlockOpening;
   /** Instead of `image`: a PNG with a sprite per position, picked by which neighbours the block has. See SPRITE_CELLS. */
   smartTile?: string;
   /** Placeholder look for as long as there is no image. */
@@ -40,7 +71,10 @@ export class Block {
   readonly layer: BlockLayer;
   readonly solid: boolean;
   readonly locksWorld: boolean;
+  readonly membersOnly: boolean;
+  readonly lock?: BlockLock;
   readonly image?: string;
+  readonly opening?: BlockOpening;
   readonly smartTile?: string;
   readonly color?: { base: string; edge: string };
   private readonly behaviors: BlockBehavior[];
@@ -53,7 +87,10 @@ export class Block {
     this.layer = data.layer ?? 'block';
     this.solid = data.solid ?? this.layer === 'block';
     this.locksWorld = data.locksWorld ?? false;
+    this.membersOnly = data.membersOnly ?? false;
+    this.lock = data.lock;
     this.image = data.image;
+    this.opening = data.opening;
     this.smartTile = data.smartTile;
     this.color = data.color;
     this.behaviors = (data.behaviors ?? []).map(createBehavior);
@@ -63,6 +100,11 @@ export class Block {
     return Number.isFinite(this.hitPoints);
   }
 
+  /** Whether players can have it as an item. Not the locked form of a block: that is only made by locking it. */
+  get isItem(): boolean {
+    return !this.lock?.locked;
+  }
+
   /** Whether there is something to interact with. */
   get interactive(): boolean {
     return this.behaviors.some((behavior) => behavior.onInteract);
@@ -70,6 +112,15 @@ export class Block {
 
   onInteract(player: InteractingPlayer): void {
     for (const behavior of this.behaviors) behavior.onInteract?.(player);
+  }
+
+  /** Whether to show a player with the wrench that it does something here. */
+  showsWrench(access: WorldAccess): boolean {
+    return this.behaviors.some((behavior) => behavior.showsWrench?.(access));
+  }
+
+  onWrench(player: WrenchingPlayer): void {
+    for (const behavior of this.behaviors) behavior.onWrench?.(player);
   }
 
   onTouch(touch: Touch): void {

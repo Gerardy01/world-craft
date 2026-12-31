@@ -169,6 +169,25 @@
   color: #2b2008;
 }
 
+/* All of it can be tapped */
+.friend-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  font-weight: bold;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.friend-checkbox input {
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  accent-color: #ffd23f;
+}
+
 /* For what can't simply be undone */
 .friend-dialog .friend-danger {
   border: 0;

@@ -1,5 +1,7 @@
+import type { Account } from '@/models';
 import type { WorldData } from '@/game/protocol';
-import { NO_OWNER, type WorldOwnership } from '@/realtime/WorldOwnership';
+import { type Member, NO_OWNER, type WorldOwnership } from '@/realtime/WorldOwnership';
+import type { IAccountRepository } from '@/repositories/account.repository';
 import type { IWorldRepository } from '@/repositories/world.repository';
 import { generateWorld } from '@/utils/worldGenerator';
 
@@ -15,7 +17,10 @@ export interface IWorldService {
 }
 
 export class WorldService implements IWorldService {
-  constructor(private worldRepository: IWorldRepository) {}
+  constructor(
+    private worldRepository: IWorldRepository,
+    private accountRepository: Pick<IAccountRepository, 'findNames'>
+  ) {}
 
   async getOrCreateWorld(name: string): Promise<StoredWorld> {
     let world = await this.worldRepository.findOneByName(name);
@@ -28,14 +33,19 @@ export class WorldService implements IWorldService {
 
     const { id, width, height, spawn_x, spawn_y, blocks, walls, dropped_items } = world;
     const { admin, sub_admin_ids, bans } = world;
+    const coAdmins = admin ? await this.accountRepository.findNames(sub_admin_ids) : [];
     const spawn = { x: spawn_x, y: spawn_y };
     return {
       id,
       data: { name, width, height, spawn, blocks, walls, droppedItems: dropped_items },
       // Without an admin, like after their account was deleted, the rest no longer means anything
       ownership: admin
-        ? { admin: { id: admin.id, name: admin.username ?? '' }, subAdminIds: sub_admin_ids, bans }
+        ? { admin: toMember(admin), coAdmins: coAdmins.map(toMember), bans }
         : NO_OWNER,
     };
   }
+}
+
+function toMember({ id, username }: Account): Member {
+  return { id, name: username ?? '' };
 }

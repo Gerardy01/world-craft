@@ -17,28 +17,41 @@ export const CRACK_COUNT = 5;
 /** Loads the cracks and the PNGs named in the block data. Call from a scene's `preload`. */
 export function loadBlockImages(scene: Phaser.Scene): void {
   scene.load.spritesheet(CRACKS_KEY, CRACKS_KEY, { frameWidth: TILE_SIZE, frameHeight: TILE_SIZE });
-  for (const { image, smartTile } of ALL_BLOCKS) {
-    // The path doubles as the texture key.
-    const path = image ?? smartTile;
-    if (path) scene.load.image(path, path);
-  }
+  // Blocks can share an image.
+  const paths = new Set(ALL_BLOCKS.map(({ image, smartTile }) => image ?? smartTile));
+  // The path doubles as the texture key.
+  for (const path of paths) if (path) scene.load.image(path, path);
 }
 
 // The tileset is a grid. First come the blocks at the position of their id, then all
-// shapes of each smart block. Every tile has a border repeating its outermost pixels,
+// variants of each block that has those: the shapes of a smart block, or the frames of one that opens. Every tile has a border repeating its outermost pixels,
 // so that at in-between zoom levels no line of a neighbouring tile shows.
 const TILESET_COLUMNS = 16;
 export const TILE_MARGIN = 1;
 export const TILE_SPACING = 2;
 
-const SMART_BLOCKS = ALL_BLOCKS.filter((block) => block.smartTile);
-const FIRST_SHAPE_INDEX = Math.max(...ALL_BLOCKS.map((block) => block.id)) + 1;
-const TILE_COUNT = FIRST_SHAPE_INDEX + SMART_BLOCKS.length * SHAPE_COUNT;
+function countVariants({ smartTile, opening }: Block): number {
+  return smartTile ? SHAPE_COUNT : (opening?.frames ?? 0);
+}
 
-/** Position of a block in the tileset. Without a shape, how it looks on its own. */
-export function getTileIndex(block: Block, shape?: number): number {
-  if (shape === undefined) return block.id;
-  return FIRST_SHAPE_INDEX + SMART_BLOCKS.indexOf(block) * SHAPE_COUNT + shape;
+let tileCount = Math.max(...ALL_BLOCKS.map((block) => block.id)) + 1;
+/** Where the variants of each block start. */
+const firstVariants = new Map<Block, number>();
+for (const block of ALL_BLOCKS) {
+  firstVariants.set(block, tileCount);
+  tileCount += countVariants(block);
+}
+const TILE_COUNT = tileCount;
+
+/** Position of a block in the tileset. Without a variant, how it looks on its own. */
+export function getTileIndex(block: Block, variant?: number): number {
+  return variant === undefined ? block.id : firstVariants.get(block)! + variant;
+}
+
+/** Every position of a block in the tileset. */
+export function getTileIndexes(block: Block): number[] {
+  const variants = Array.from({ length: countVariants(block) }, (_, variant) => getTileIndex(block, variant));
+  return [getTileIndex(block), ...variants];
 }
 
 /** Where a tile is inside the image of the tileset, in pixels. */
@@ -90,10 +103,9 @@ export function createTileset(scene: Phaser.Scene): void {
     texture.context.drawImage(tile, x, y);
   };
   for (const block of ALL_BLOCKS) {
-    add(getTileIndex(block), drawBlock(scene, block, alone));
-    if (!block.smartTile) continue;
-    for (let shape = 0; shape < SHAPE_COUNT; shape++) {
-      add(getTileIndex(block, shape), drawBlock(scene, block, shape));
+    add(getTileIndex(block), drawBlock(scene, block, block.smartTile ? alone : 0));
+    for (let variant = 0; variant < countVariants(block); variant++) {
+      add(getTileIndex(block, variant), drawBlock(scene, block, variant));
     }
   }
   findOpaqueTiles(texture.context);
@@ -101,7 +113,7 @@ export function createTileset(scene: Phaser.Scene): void {
 }
 
 /** Draws one tile: from its image, or a placeholder if there are none. */
-function drawBlock(scene: Phaser.Scene, block: Block, shape: number): HTMLCanvasElement {
+function drawBlock(scene: Phaser.Scene, block: Block, variant: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = TILE_SIZE;
   canvas.height = TILE_SIZE;
@@ -114,16 +126,17 @@ function drawBlock(scene: Phaser.Scene, block: Block, shape: number): HTMLCanvas
       ? (scene.textures.get(path).getSourceImage() as HTMLImageElement)
       : undefined;
 
-  const { image, smartTile } = block;
+  const { image, smartTile, opening } = block;
   const single = getImage(image);
   const sheet = getImage(smartTile);
   if (single) {
-    ctx.drawImage(single, 0, 0, TILE_SIZE, TILE_SIZE);
+    const w = single.width / (opening?.frames ?? 1);
+    ctx.drawImage(single, variant * w, 0, w, single.height, 0, 0, TILE_SIZE, TILE_SIZE);
   } else if (sheet) {
     const half = TILE_SIZE / 2;
     // Half a sprite. Those may have more pixels than a tile.
     const [w, h] = [sheet.width / SPRITE_COLUMNS / 2, sheet.height / SPRITE_ROWS / 2];
-    for (const { right, bottom, sprite } of getQuarters(shape)) {
+    for (const { right, bottom, sprite } of getQuarters(variant)) {
       const [column, row] = SPRITE_CELLS[sprite];
       const [x, y] = [(column * 2 + right) * w, (row * 2 + bottom) * h];
       ctx.drawImage(sheet, x, y, w, h, right * half, bottom * half, half, half);

@@ -77,6 +77,7 @@ const MESSAGES: Record<string, string> = {
   WORLD001: 'A world name can only have letters and numbers, up to 24.',
   WORLD002: 'You are banned from this world for now.',
   WORLD003: 'This player is no longer here.',
+  WORLD004: 'This block is no longer here.',
   429: 'Too many tries. Please wait a few minutes.',
 };
 
