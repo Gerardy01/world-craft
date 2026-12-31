@@ -24,10 +24,18 @@ export class DroppedItems {
     return this.items;
   }
 
-  /** Drops an item in a tile, slightly off-centre so that several stay visible. */
-  drop(itemId: number, tileX: number, tileY: number, count = 1): DroppedItem {
-    const spread = TILE_SIZE - DROPPED_ITEM_SIZE;
-    const offset = () => DROPPED_ITEM_SIZE / 2 + Math.random() * spread;
+  /**
+   * Drops an item in a tile, slightly off-centre so that several stay visible. `spread` is the size of
+   * the area around the centre of the tile that it can be in, in pixels: anywhere in the tile by default.
+   */
+  drop(
+    itemId: number,
+    tileX: number,
+    tileY: number,
+    count = 1,
+    spread = TILE_SIZE - DROPPED_ITEM_SIZE
+  ): DroppedItem {
+    const offset = () => TILE_SIZE / 2 + (Math.random() - 0.5) * spread;
     const item: DroppedItem = {
       id: this.nextId++,
       itemId,

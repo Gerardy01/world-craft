@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { TILE_SIZE } from './config';
-import { CRACK_KEYS, tilePosition, TILESET_KEY } from './textures';
+import { CRACK_COUNT, CRACKS_KEY, tilePosition, TILESET_KEY } from './textures';
 import type { TileArea } from './world/reach';
 import type { World } from './world/World';
 
@@ -40,12 +40,12 @@ export class BlockOverlay {
     for (const { x, y, damage, block } of world.damagedTiles()) {
       // The last stage is for blocks that break with the next hit, even with bare hands.
       const stage = Math.min(
-        Math.ceil((damage / (block.hitPoints - 1)) * CRACK_KEYS.length),
-        CRACK_KEYS.length,
+        Math.ceil((damage / (block.hitPoints - 1)) * CRACK_COUNT),
+        CRACK_COUNT,
       );
       this.cracks.add(
         this.scene.make
-          .image({ x: x * TILE_SIZE, y: y * TILE_SIZE, key: CRACK_KEYS[stage - 1] }, false)
+          .image({ x: x * TILE_SIZE, y: y * TILE_SIZE, key: CRACKS_KEY, frame: stage - 1 }, false)
           .setOrigin(0),
       );
     }

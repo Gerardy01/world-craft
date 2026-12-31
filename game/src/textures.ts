@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { Block } from './blocks/Block';
 import { ALL_BLOCKS } from './blocks/blocks';
-import { getQuarters, getShape, SHAPE_COUNT } from './blocks/smartTile';
+import { getQuarters, getShape, SHAPE_COUNT, SPRITE_CELLS, SPRITE_COLUMNS, SPRITE_ROWS } from './blocks/smartTile';
 import { TILE_SIZE } from './config';
 import { getEquipment } from './items/items';
 
@@ -10,17 +10,17 @@ export const TILESET_KEY = 'blocks';
 /** Stands out, for a block with neither an image nor a color. */
 const MISSING_COLOR = { base: '#ff00ff', edge: '#000000' };
 
-/** Cracks in a damaged block, from the first to just before it breaks. */
-export const CRACK_KEYS = [1, 2, 3, 4, 5].map((stage) => `blocks/cracks/${stage}.png`);
+/** Cracks in a damaged block. Its frames go from the first to just before it breaks. */
+export const CRACKS_KEY = 'blocks/cracks.png';
+export const CRACK_COUNT = 5;
 
 /** Loads the cracks and the PNGs named in the block data. Call from a scene's `preload`. */
 export function loadBlockImages(scene: Phaser.Scene): void {
-  for (const path of CRACK_KEYS) scene.load.image(path, path);
+  scene.load.spritesheet(CRACKS_KEY, CRACKS_KEY, { frameWidth: TILE_SIZE, frameHeight: TILE_SIZE });
   for (const { image, smartTile } of ALL_BLOCKS) {
     // The path doubles as the texture key.
-    for (const path of [image, ...Object.values(smartTile ?? {})]) {
-      if (path) scene.load.image(path, path);
-    }
+    const path = image ?? smartTile;
+    if (path) scene.load.image(path, path);
   }
 }
 
@@ -100,7 +100,7 @@ export function createTileset(scene: Phaser.Scene): void {
   texture.refresh();
 }
 
-/** Draws one tile: from its image(s), or a placeholder if there are none. */
+/** Draws one tile: from its image, or a placeholder if there are none. */
 function drawBlock(scene: Phaser.Scene, block: Block, shape: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = TILE_SIZE;
@@ -116,14 +116,17 @@ function drawBlock(scene: Phaser.Scene, block: Block, shape: number): HTMLCanvas
 
   const { image, smartTile } = block;
   const single = getImage(image);
+  const sheet = getImage(smartTile);
   if (single) {
     ctx.drawImage(single, 0, 0, TILE_SIZE, TILE_SIZE);
-  } else if (smartTile && getImage(smartTile.middle)) {
+  } else if (sheet) {
     const half = TILE_SIZE / 2;
-    for (const { right, bottom, sprites } of getQuarters(shape)) {
-      const source = sprites.map((name) => getImage(smartTile[name])).find((found) => found)!;
-      const [w, h] = [source.width / 2, source.height / 2];
-      ctx.drawImage(source, right * w, bottom * h, w, h, right * half, bottom * half, half, half);
+    // Half a sprite. Those may have more pixels than a tile.
+    const [w, h] = [sheet.width / SPRITE_COLUMNS / 2, sheet.height / SPRITE_ROWS / 2];
+    for (const { right, bottom, sprite } of getQuarters(shape)) {
+      const [column, row] = SPRITE_CELLS[sprite];
+      const [x, y] = [(column * 2 + right) * w, (row * 2 + bottom) * h];
+      ctx.drawImage(sheet, x, y, w, h, right * half, bottom * half, half, half);
     }
   } else {
     drawPlaceholder(ctx, block);
@@ -148,8 +151,10 @@ export function createItemIcon(scene: Phaser.Scene, itemId: number): HTMLCanvasE
   ctx.imageSmoothingEnabled = false;
   const equipment = getEquipment(itemId);
   if (equipment) {
-    const image = scene.textures.get(equipment.image).getSourceImage() as CanvasImageSource;
-    ctx.drawImage(image, 0, 0, TILE_SIZE, TILE_SIZE);
+    const image = scene.textures.get(equipment.image).getSourceImage() as HTMLImageElement;
+    // What is worn has more in its image than the icon.
+    const [w, h] = equipment.slot === 'hand' ? [image.width, image.height] : [TILE_SIZE, TILE_SIZE];
+    ctx.drawImage(image, 0, 0, w, h, 0, 0, TILE_SIZE, TILE_SIZE);
   } else {
     const { x, y } = tilePosition(itemId);
     const tileset = scene.textures.get(TILESET_KEY).getSourceImage() as CanvasImageSource;

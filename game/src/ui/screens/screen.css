@@ -10,7 +10,7 @@
   padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
     calc(48px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
   background:
-    url('/blocks/dirt/top.png') bottom / 32px repeat-x,
+    url('/background/ground.png') bottom / 32px repeat-x,
     url('/background/mountains-near.png') bottom 32px center repeat-x,
     url('/background/mountains-far.png') bottom 32px center repeat-x,
     linear-gradient(#74b9e6, #bfe3f2);

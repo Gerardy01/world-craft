@@ -11,7 +11,8 @@ import type {
   WorldData,
   WorldSnapshot,
 } from '@/game/protocol';
-import { DroppedItems } from '@/game/world/DroppedItems';
+import { type DroppedItem, DroppedItems } from '@/game/world/DroppedItems';
+import { getDropTile } from '@/game/world/dropTile';
 import { getPlayerBox, standingIn } from '@/game/world/playerBox';
 import { getReach, isInArea, overlapsTile } from '@/game/world/reach';
 import { World } from '@/game/world/World';
@@ -22,6 +23,8 @@ export type PlayerSocket = Socket<ClientEvents, ServerEvents>;
 
 /** Someone who lost the connection can continue where they were for this long, in ms */
 const RESUME_TIME = 60_000;
+/** How far around the middle of a tile dropped items end up, in pixels. Leaves a gap to whoever dropped them. */
+const DROP_SPREAD = 8;
 
 /** A player in a world */
 export interface RoomPlayer extends PlayerPosition {
@@ -33,7 +36,7 @@ export interface RoomPlayer extends PlayerPosition {
   /** A bit over how fast the game itself does these */
   hits: TokenBucket;
   places: TokenBucket;
-  /** For equipping, getting hurt and the dev tool */
+  /** For equipping, dropping, trashing, getting hurt and the dev tool */
   changes: TokenBucket;
 }
 
@@ -163,6 +166,20 @@ export class WorldRoom {
     player.socket.emit('inventory', player.inventory.stacks);
   }
 
+  drop(player: RoomPlayer, itemId: number, count: number): void {
+    const tile = getDropTile(this.world, getPlayerBox(player), player.facing);
+    if (tile && player.changes.take() && this.takeAway(player, itemId, count)) {
+      const item = this.items.drop(itemId, tile.x, tile.y, count, DROP_SPREAD);
+      this.announceDrop(item, player);
+    }
+    player.socket.emit('inventory', player.inventory.stacks);
+  }
+
+  trash(player: RoomPlayer, itemId: number, count: number): void {
+    if (player.changes.take()) this.takeAway(player, itemId, count);
+    player.socket.emit('inventory', player.inventory.stacks);
+  }
+
   /** Health is up to the game for now, so this only tells the others */
   hurt(player: RoomPlayer, died: boolean): void {
     if (player.changes.take()) this.broadcast((other) => other.emit('playerHurt', player.id, died), player);
@@ -228,8 +245,24 @@ export class WorldRoom {
   }
 
   private dropItem(itemId: number, x: number, y: number, count: number): void {
-    const item = this.items.drop(itemId, x, y, count);
-    this.broadcast((other) => other.emit('itemDropped', item));
+    this.announceDrop(this.items.drop(itemId, x, y, count));
+  }
+
+  /** Returns false, changing nothing, if the player doesn't have this many */
+  private takeAway(player: RoomPlayer, itemId: number, count: number): boolean {
+    const { inventory } = player;
+    const before = inventory.equipped.length;
+    if (!inventory.remove(itemId, count)) return false;
+    // It may have been the last one of something they had on
+    if (inventory.equipped.length !== before) {
+      this.broadcast((other) => other.emit('playerEquipped', player.id, inventory.equipped), player);
+    }
+    return true;
+  }
+
+  private announceDrop(item: DroppedItem, dropper?: RoomPlayer): void {
+    this.dirty = true;
+    this.broadcast((other) => other.emit('itemDropped', item, dropper?.id));
     // It may land on someone who is standing still
     for (const player of this.players.values()) this.pickUpItems(player);
   }

@@ -125,6 +125,14 @@ export class WorldConnection {
     this.socket.emit('equip', ...args);
   };
 
+  drop: ClientEvents['drop'] = (...args) => {
+    this.socket.emit('drop', ...args);
+  };
+
+  trash: ClientEvents['trash'] = (...args) => {
+    this.socket.emit('trash', ...args);
+  };
+
   hurt: ClientEvents['hurt'] = (...args) => {
     this.socket.emit('hurt', ...args);
   };

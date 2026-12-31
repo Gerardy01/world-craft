@@ -45,6 +45,10 @@ function readAccount(socket: PlayerSocket): { accountId: string; username: strin
   return { accountId: body.accountId, username: body.username };
 }
 
+function isCount(value: unknown): boolean {
+  return Number.isSafeInteger(value) && (value as number) > 0;
+}
+
 /** Whatever arrives here can be anything: the types only hold for our own game. */
 function handlePlayer(
   socket: PlayerSocket,
@@ -96,6 +100,14 @@ function handlePlayer(
 
   socket.on('equip', (itemId, equipped) => {
     if (typeof equipped === 'boolean') visit?.room.equip(visit.player, itemId, equipped);
+  });
+
+  socket.on('drop', (itemId, count) => {
+    if (isCount(count)) visit?.room.drop(visit.player, itemId, count);
+  });
+
+  socket.on('trash', (itemId, count) => {
+    if (isCount(count)) visit?.room.trash(visit.player, itemId, count);
   });
 
   socket.on('hurt', (died) => {

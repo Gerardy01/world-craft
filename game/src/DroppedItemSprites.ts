@@ -12,7 +12,7 @@ export class DroppedItemSprites {
   private readonly scene: Phaser.Scene;
   private readonly container: Phaser.GameObjects.Container;
   /** By item id. */
-  private readonly sprites = new Map<number, Phaser.GameObjects.Image>();
+  private readonly sprites = new Map<number, Phaser.GameObjects.Container>();
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -64,12 +64,30 @@ export class DroppedItemSprites {
     this.sprites.clear();
   }
 
-  private createSprite({ id, itemId, x, y }: DroppedItem): Phaser.GameObjects.Image {
-    const sprite = this.scene.add
-      .image(x, y, getItemTexture(this.scene, itemId))
+  /** The item, with how many there are if that is more than one. */
+  private createSprite({ id, itemId, count, x, y }: DroppedItem): Phaser.GameObjects.Container {
+    const image = this.scene.add
+      .image(0, 0, getItemTexture(this.scene, itemId))
       .setDisplaySize(DROPPED_ITEM_SIZE, DROPPED_ITEM_SIZE);
+    const sprite = this.scene.add.container(x, y, image);
+    if (count > 1) sprite.add(this.createCount(count));
     this.container.add(sprite);
     this.sprites.set(id, sprite);
     return sprite;
+  }
+
+  private createCount(count: number): Phaser.GameObjects.Text {
+    return this.scene.add
+      .text(DROPPED_ITEM_SIZE / 2 + 2, DROPPED_ITEM_SIZE / 2 + 3, String(count), {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: 9,
+        fontStyle: 'bold',
+        color: '#ffffff',
+        stroke: '#000000',
+        strokeThickness: 2,
+        // Stays sharp when zoomed in
+        resolution: 4,
+      })
+      .setOrigin(1, 1);
   }
 }

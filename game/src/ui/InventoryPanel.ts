@@ -1,6 +1,6 @@
 import { getEquipment, getItemName } from '../items/items';
 import type { ItemStack } from '../net/protocol';
-import { HIT_ICON, TICK_ICON } from './icons';
+import { DROP_ICON, HIT_ICON, TICK_ICON, TRASH_ICON } from './icons';
 import './inventoryPanel.css';
 
 /** Rows shown when open. The rest can be scrolled to. */
@@ -23,6 +23,15 @@ interface Slot {
   equipped?: boolean;
 }
 
+/** What the player can do with their items. */
+export interface InventoryActions {
+  /** Something else was selected. */
+  onSelect: () => void;
+  onEquip: (itemId: number, equipped: boolean) => void;
+  onDrop: (itemId: number) => void;
+  onTrash: (itemId: number) => void;
+}
+
 interface Drag {
   pointerId: number;
   startY: number;
@@ -36,17 +45,18 @@ interface Drag {
  * The player's items, at the bottom of the screen. Closed it shows one row; dragging
  * it up (or tapping the handle, or the I key) shows more. The first slot is for
  * hitting; selecting a block places that instead. Something to equip is put on or away by
- * tapping it twice. Number keys do the same as tapping.
+ * tapping it twice. Number keys do the same as tapping. The selected item can be dropped or
+ * trashed with the buttons on either side of the handle.
  */
 export class InventoryPanel {
-
   private readonly parent: HTMLElement;
   private readonly root = document.createElement('div');
   private readonly handle = document.createElement('button');
   private readonly grid = document.createElement('div');
   private readonly createIcon: (itemId: number) => HTMLElement;
-  private readonly onSelect: () => void;
-  private readonly onEquip: (itemId: number, equipped: boolean) => void;
+  private readonly actions: InventoryActions;
+  private readonly dropButton: HTMLButtonElement;
+  private readonly trashButton: HTMLButtonElement;
   private readonly listeners = new AbortController();
   private slots: Slot[];
   /** Item id, or undefined for the slot for hitting. */
@@ -68,20 +78,20 @@ export class InventoryPanel {
 
   constructor(
     createIcon: (itemId: number) => HTMLElement,
-    onSelect: () => void,
-    onEquip: (itemId: number, equipped: boolean) => void,
+    actions: InventoryActions,
     parent: HTMLElement = document.body,
   ) {
     this.createIcon = createIcon;
-    this.onSelect = onSelect;
-    this.onEquip = onEquip;
+    this.actions = actions;
     this.parent = parent;
     this.root.className = 'inventory';
     this.handle.type = 'button';
     this.handle.className = 'inventory-handle';
     this.handle.ariaLabel = 'Inventory';
     this.grid.className = 'inventory-grid';
-    this.root.append(this.handle, this.grid);
+    this.dropButton = this.createAction('Drop', DROP_ICON, actions.onDrop);
+    this.trashButton = this.createAction('Trash', TRASH_ICON, actions.onTrash);
+    this.root.append(this.handle, this.dropButton, this.trashButton, this.grid);
     parent.append(this.root);
 
     const hitButton = this.createButton('Hit', undefined);
@@ -268,20 +278,35 @@ export class InventoryPanel {
     }
     this.tappedOnce = undefined;
     const slot = this.slots.find((other) => other.itemId === itemId);
-    if (slot) this.onEquip(itemId, !slot.equipped);
+    if (slot) this.actions.onEquip(itemId, !slot.equipped);
   }
 
   private select(itemId: number | undefined): void {
     if (itemId === this.selected) return;
     this.selected = itemId;
     this.highlight();
-    this.onSelect();
+    this.actions.onSelect();
   }
 
   private highlight(): void {
+    this.dropButton.hidden = this.trashButton.hidden = this.selected === undefined;
     for (const { itemId, button } of this.slots) {
       button.classList.toggle('selected', itemId === this.selected);
     }
+  }
+
+  /** A button for something to do with the selected item. */
+  private createAction(name: string, icon: string, onPress: (itemId: number) => void): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `inventory-action inventory-${name.toLowerCase()}`;
+    button.innerHTML = `<svg viewBox="0 0 24 24">${icon}</svg>${name}`;
+    button.addEventListener('click', () => {
+      // Otherwise the button keeps focus and Space (jump) would press it again.
+      button.blur();
+      if (this.selected !== undefined) onPress(this.selected);
+    });
+    return button;
   }
 
   private createItemSlot(itemId: number): Slot {

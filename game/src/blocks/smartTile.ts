@@ -4,25 +4,30 @@
  * textures.ts does the drawing.
  */
 
-/** The sprite (a PNG in the `public` folder) for each position. Only `middle` is needed. */
-export interface SmartTileSprites {
-  middle: string;
-  top?: string;
-  bottom?: string;
-  left?: string;
-  right?: string;
-  topLeft?: string;
-  topRight?: string;
-  bottomLeft?: string;
-  bottomRight?: string;
+/**
+ * Where each sprite is in the PNG of a smart tile, as column and row. That has 4x3 cells: the block
+ * as a whole on the left, and one more in the top right. The other two are not used.
+ */
+export const SPRITE_CELLS = {
+  topLeft: [0, 0],
+  top: [1, 0],
+  topRight: [2, 0],
+  left: [0, 1],
+  middle: [1, 1],
+  right: [2, 1],
+  bottomLeft: [0, 2],
+  bottom: [1, 2],
+  bottomRight: [2, 2],
   /**
    * For blocks with neighbours on two sides, but not diagonally between them. One
-   * image for all four: each corner of it is used for that corner of the block.
+   * sprite for all four: each corner of it is used for that corner of the block.
    */
-  innerCorners?: string;
-}
+  innerCorners: [3, 0],
+} as const;
+export const SPRITE_COLUMNS = 4;
+export const SPRITE_ROWS = 3;
 
-export type SpriteName = keyof SmartTileSprites;
+export type SpriteName = keyof typeof SPRITE_CELLS;
 
 // One bit per neighbour the block connects to.
 const TOP = 1;
@@ -86,26 +91,26 @@ const WHOLE_SPRITES = new Map<number, SpriteName>([
   [simplify(ALL & ~BOTTOM & ~RIGHT), 'bottomRight'],
 ]);
 
-export interface QuarterSprites {
+export interface QuarterSprite {
   /** Which quarter: 0 or 1 for left/right and for top/bottom. */
   right: 0 | 1;
   bottom: 0 | 1;
-  /** Sprites to take this quarter from, best first, as most are optional. */
-  sprites: SpriteName[];
+  /** The sprite to take this quarter from. */
+  sprite: SpriteName;
 }
 
 /** How to put a shape together from the sprites. */
-export function getQuarters(shape: number): QuarterSprites[] {
+export function getQuarters(shape: number): QuarterSprite[] {
   const mask = SHAPES[shape];
   const whole = WHOLE_SPRITES.get(mask);
 
   return QUARTERS.map(({ right, bottom, v, h, diagonal, vName, hName, corner }) => {
-    let sprites: SpriteName[];
-    if (!(mask & v) && !(mask & h)) sprites = [corner, vName, hName];
-    else if (!(mask & v)) sprites = [vName];
-    else if (!(mask & h)) sprites = [hName];
-    else if (!(mask & diagonal)) sprites = ['innerCorners'];
-    else sprites = [];
-    return { right, bottom, sprites: [...(whole ? [whole] : []), ...sprites, 'middle'] };
+    let sprite: SpriteName = 'middle';
+    if (whole) sprite = whole;
+    else if (!(mask & v) && !(mask & h)) sprite = corner;
+    else if (!(mask & v)) sprite = vName;
+    else if (!(mask & h)) sprite = hName;
+    else if (!(mask & diagonal)) sprite = 'innerCorners';
+    return { right, bottom, sprite };
   });
 }

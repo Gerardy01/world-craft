@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { audioContext } from './audioContext';
 import { GameScene } from './scenes/GameScene';
 import { LeaveButton } from './ui/LeaveButton';
 import type { WorldSnapshot } from './net/protocol';
@@ -38,6 +39,7 @@ function startGame(connection: WorldConnection, snapshot: WorldSnapshot): Phaser
       // The canvas always matches the screen; how much world is visible depends on it.
       mode: Phaser.Scale.RESIZE,
     },
+    audio: { context: audioContext },
     physics: {
       default: 'arcade',
       arcade: { gravity: { x: 0, y: 1200 } },

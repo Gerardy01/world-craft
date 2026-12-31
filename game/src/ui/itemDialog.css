@@ -1,0 +1,125 @@
+.item-dialog {
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 32px));
+  /* Near the top, to stay clear of a phone's keyboard. */
+  margin: calc(12vh + env(safe-area-inset-top)) auto auto;
+  padding: 16px;
+  border: 0;
+  border-radius: 14px;
+  background: rgb(16 24 38 / 0.95);
+  color: #fff;
+  font: 16px/1.4 system-ui, sans-serif;
+}
+
+.item-dialog::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+
+.item-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.item-dialog-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.item-dialog-title canvas {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+
+.item-dialog h2,
+.item-dialog p {
+  margin: 0;
+}
+
+.item-dialog h2 {
+  font-size: 19px;
+}
+
+.item-dialog p {
+  color: #cfe8f5;
+  font-size: 14px;
+}
+
+.item-dialog p.problem {
+  color: #ffb3a8;
+}
+
+.item-dialog-amount,
+.item-dialog-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.item-dialog-amount[hidden] {
+  display: none;
+}
+
+.item-dialog input {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  border: 2px solid rgb(255 255 255 / 0.5);
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.35);
+  color: inherit;
+  /* Below 16px, iPhones zoom in on the field. */
+  font: bold 18px system-ui, sans-serif;
+  text-align: center;
+  /* The page turns selecting off, which on iPhones also stops typing. */
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.item-dialog input:focus {
+  border-color: #ffd23f;
+  outline: none;
+}
+
+.item-dialog button {
+  height: 46px;
+  padding: 0;
+  border: 2px solid rgb(255 255 255 / 0.5);
+  border-radius: 8px;
+  background: none;
+  color: #fff;
+  font: bold 17px system-ui, sans-serif;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.item-dialog button:focus-visible {
+  outline: 2px solid #fff;
+}
+
+.item-dialog .item-dialog-step {
+  width: 46px;
+}
+
+.item-dialog-buttons button {
+  flex: 1;
+}
+
+.item-dialog .item-dialog-submit {
+  border: 0;
+  background: #ffd23f;
+  color: #2b2008;
+}
+
+.item-dialog .item-dialog-submit.danger {
+  background: #d8432f;
+  color: #fff;
+}
+
+@media (max-height: 480px) {
+  .item-dialog {
+    margin-top: calc(12px + env(safe-area-inset-top));
+  }
+}

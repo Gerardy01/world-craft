@@ -87,6 +87,10 @@ export interface ClientEvents {
   place(x: number, y: number, blockId: number, done: (result: PlaceResult) => void): void;
   /** Equips an item, or puts it away. The answer is an `inventory`. */
   equip(itemId: number, equipped: boolean): void;
+  /** Drops items next to the player, see `getDropTile`. The answer is an `inventory`. */
+  drop(itemId: number, count: number): void;
+  /** Destroys items. The answer is an `inventory`. */
+  trash(itemId: number, count: number): void;
   /** The player got hurt, or died of it. Only for the others to see. */
   hurt(died: boolean): void;
   /** The dev tool: gives one of DEV_ITEMS. The answer is an `inventory`. */
@@ -97,7 +101,8 @@ export interface ClientEvents {
 export interface ServerEvents {
   /** Another player changed a tile. `hit` says whether that was by hitting it. */
   tile(tile: TileState, hit: boolean, playerId: number): void;
-  itemDropped(item: DroppedItem): void;
+  /** `playerId` is who dropped it, unless it came out of a block. */
+  itemDropped(item: DroppedItem, playerId?: number): void;
   itemPickedUp(itemId: number, playerId: number): void;
   /** The player's own items. */
   inventory(stacks: ItemStack[]): void;

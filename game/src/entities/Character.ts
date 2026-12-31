@@ -1,26 +1,32 @@
 import Phaser from 'phaser';
 import { PLAYER_DIE_TIME, PLAYER_JUMP_SPEED, PLAYER_WALK_SPEED } from '../config';
 import {
+  WORN_CELL,
   WORN_MARGIN,
+  WORN_SPRITES,
   type BodyPart,
   type EquipmentData,
   type HeldEquipmentData,
   type WornEquipmentData,
+  type WornSprite,
 } from '../items/equipmentData';
 import { ALL_EQUIPMENT, getEquipment } from '../items/items';
 
+/** All body parts next to each other, each in the top left of a cell of this size in pixels. */
+const BODY = 'character.png';
+const BODY_CELL = 32;
 /**
  * The body parts, from back to front, for a character facing right. `x` and `y` are the
  * joint a part turns around, from the centre of the character (its feet are half a tile
- * below that). `origin` is where that joint is in the part's image, in pixels.
+ * below that). `frame` is the cell a part is in, and `origin` where that joint is in there, in pixels.
  */
 const PARTS = {
-  leftHand: { image: 'character/left-hand.png', x: 4, y: 2, origin: { x: 2.5, y: 1 } },
-  leftFoot: { image: 'character/left-foot.png', x: 2, y: 10, origin: { x: 2.5, y: 0 } },
-  rightFoot: { image: 'character/right-foot.png', x: -2, y: 10, origin: { x: 2.5, y: 0 } },
-  body: { image: 'character/body.png', x: 0, y: 11, origin: { x: 5, y: 11 } },
-  head: { image: 'character/head.png', x: 0, y: 3, origin: { x: 13, y: 21 } },
-  rightHand: { image: 'character/right-hand.png', x: -4, y: 2, origin: { x: 2.5, y: 1 } },
+  leftHand: { frame: 0, x: 4, y: 2, origin: { x: 2.5, y: 1 } },
+  leftFoot: { frame: 1, x: 2, y: 10, origin: { x: 2.5, y: 0 } },
+  rightFoot: { frame: 2, x: -2, y: 10, origin: { x: 2.5, y: 0 } },
+  body: { frame: 3, x: 0, y: 11, origin: { x: 5, y: 11 } },
+  head: { frame: 4, x: 0, y: 3, origin: { x: 13, y: 21 } },
+  rightHand: { frame: 5, x: -4, y: 2, origin: { x: 2.5, y: 1 } },
 } as const satisfies Record<BodyPart, unknown>;
 /** What is worn, from the bottom layer to the top one. */
 const WORN_LAYERS: readonly WornEquipmentData['slot'][] = [
@@ -33,7 +39,7 @@ const WORN_LAYERS: readonly WornEquipmentData['slot'][] = [
   'hat',
 ];
 /** Instead of the normal head while hurt or dying. */
-const HURT_HEAD = 'character/head-hurt.png';
+const HURT_HEAD_FRAME = 6;
 
 /** From the shoulder to where a hand holds something, in pixels. */
 const ARM_LENGTH = 6;
@@ -77,9 +83,12 @@ export interface Motion {
 
 /** Loads the images of the character and what it can hold. Call from a scene's `preload`. */
 export function loadCharacter(scene: Phaser.Scene): void {
-  const images = [...Object.values(PARTS), ...ALL_EQUIPMENT].map(({ image }) => image);
-  const worn = ALL_EQUIPMENT.flatMap((item) => (isWorn(item) ? [...Object.values(item.worn), item.behind] : []));
-  for (const image of [...images, ...worn, HURT_HEAD]) if (image) scene.load.image(image, image);
+  scene.load.spritesheet(BODY, BODY, { frameWidth: BODY_CELL, frameHeight: BODY_CELL });
+  const cell = { frameWidth: WORN_CELL.width, frameHeight: WORN_CELL.height };
+  for (const item of ALL_EQUIPMENT) {
+    if (isWorn(item)) scene.load.spritesheet(item.image, item.image, cell);
+    else scene.load.image(item.image, item.image);
+  }
 }
 
 function isWorn(item: EquipmentData): item is WornEquipmentData {
@@ -161,30 +170,30 @@ export class Character extends Phaser.GameObjects.Container {
     const hairline = items.find(({ slot }) => slot === 'hat')?.hidesHairAbove;
     for (const layer of WORN_LAYERS) {
       const item = items.find(({ slot }) => slot === layer);
-      for (const [part, image] of Object.entries(item?.worn ?? {}) as [BodyPart, string][]) {
-        const { origin } = PARTS[part];
-        const picture = this.scene.add.image(0, 0, image);
+      if (!item) continue;
+      const texture = this.scene.textures.get(item.image);
+      for (const [index, sprite] of WORN_SPRITES[layer].entries()) {
+        // After the icon
+        const frame = index + 1;
+        if (!texture.has(String(frame))) continue;
+        const { origin } = PARTS[sprite === 'behind' ? 'head' : sprite];
+        const picture = this.scene.add.image(0, 0, texture, frame);
         const { width, height } = picture;
         picture.setOrigin((origin.x + WORN_MARGIN) / width, (origin.y + WORN_MARGIN) / height);
-        if (layer === 'hair' && hairline !== undefined) {
+        if (layer === 'hair' && sprite === 'head' && hairline !== undefined) {
           const top = hairline + WORN_MARGIN;
           picture.setCrop(0, top, width, height - top);
         }
-        const onNeck = layer === 'neck' && part === 'body';
-        (onNeck ? this.neckWear : this.parts[part]).add(picture);
+        this.getHolder(layer, sprite).add(picture);
         this.worn.push(picture);
       }
-      if (item?.behind) this.hangBehind(item.behind);
     }
   }
 
-  private hangBehind(image: string): void {
-    const picture = this.scene.add.image(0, 0, image);
-    const { width, height } = picture;
-    const { origin } = PARTS.head;
-    picture.setOrigin((origin.x + WORN_MARGIN) / width, (origin.y + WORN_MARGIN) / height);
-    this.hairBehind.add(picture);
-    this.worn.push(picture);
+  /** What a worn sprite moves along with. */
+  private getHolder(slot: WornEquipmentData['slot'], sprite: WornSprite): Phaser.GameObjects.Container {
+    if (sprite === 'behind') return this.hairBehind;
+    return slot === 'neck' && sprite === 'body' ? this.neckWear : this.parts[sprite];
   }
 
   /** Swings the hand, for hitting or placing something. */
@@ -253,7 +262,7 @@ export class Character extends Phaser.GameObjects.Container {
     const { head, leftHand, rightHand } = this.parts;
     const dead = this.deadTime !== undefined;
     const pain = this.hurtTime / HURT_TIME;
-    this.pictures.head.setTexture(pain > 0 || dead ? HURT_HEAD : PARTS.head.image);
+    this.pictures.head.setFrame(pain > 0 || dead ? HURT_HEAD_FRAME : PARTS.head.frame, false, false);
 
     const { r, g, b } = Phaser.Display.Color.Interpolate.ColorWithColor(NO_TINT, HURT_COLOR, 1, pain);
     const tint = Phaser.Display.Color.GetColor(r, g, b);
@@ -320,8 +329,8 @@ export class Character extends Phaser.GameObjects.Container {
 
   /** A part is a container at the joint, so that turning it takes along what it holds. */
   private createPart(name: BodyPart): Phaser.GameObjects.Container {
-    const { image, x, y, origin } = PARTS[name];
-    const picture = this.scene.add.image(0, 0, image);
+    const { frame, x, y, origin } = PARTS[name];
+    const picture = this.scene.add.image(0, 0, BODY, frame);
     picture.setOrigin(origin.x / picture.width, origin.y / picture.height);
     this.pictures[name] = picture;
     return this.scene.add.container(x, y, picture);

@@ -19,7 +19,7 @@ interface BaseEquipmentData {
   name: string;
   /** Added to the player's stats while equipped. */
   bonus: Partial<PlayerStats>;
-  /** PNG in the `public` folder: its icon, and for the hand also what is held. */
+  /** PNG in the `public` folder. For the hand it is both the icon and what is held; for the rest see WORN_SPRITES. */
   image: string;
 }
 
@@ -33,13 +33,6 @@ export interface HeldEquipmentData extends BaseEquipmentData {
 /** Something to wear. */
 export interface WornEquipmentData extends BaseEquipmentData {
   slot: Exclude<EquipmentSlot, 'hand'>;
-  /**
-   * PNGs drawn over the parts of the body, for a player facing right. Each is the size of
-   * that part's image with WORN_MARGIN pixels added on every side.
-   */
-  worn: Partial<Record<BodyPart, string>>;
-  /** For hair: the part hanging behind the player, like `worn.head`. */
-  behind?: string;
   /** For a closed hat: hair above this row of the head's image is under it, so not shown. */
   hidesHairAbove?: number;
 }
@@ -47,7 +40,30 @@ export interface WornEquipmentData extends BaseEquipmentData {
 /** The settings of an item to equip, as written in EQUIPMENT_DATA. */
 export type EquipmentData = HeldEquipmentData | WornEquipmentData;
 
-/** Room around a body part in the images of what is worn on it, in pixels. */
+/** What a sprite of something worn goes on. 'behind' is for hair: it moves with the head, but behind the whole player. */
+export type WornSprite = BodyPart | 'behind';
+
+/**
+ * The PNG of something to wear is a row of cells of this size, in pixels. The first has its
+ * icon, of 32x32, and the next ones the sprites below. All are in the top left of their cell.
+ */
+export const WORN_CELL = { width: 64, height: 48 };
+
+/**
+ * The sprites in the cells after the icon, by slot, for a player facing right. They are drawn over
+ * that part of the body. The last ones can be left out, by making the PNG shorter.
+ */
+export const WORN_SPRITES: Record<WornEquipmentData['slot'], readonly WornSprite[]> = {
+  hair: ['head', 'behind'],
+  hat: ['head'],
+  face: ['head'],
+  neck: ['body'],
+  clothes: ['body', 'rightHand', 'leftHand'],
+  pants: ['body', 'rightFoot', 'leftFoot'],
+  shoes: ['rightFoot', 'leftFoot'],
+};
+
+/** The top left of a body part's own sprite is this far into the cells of what is worn on it, in pixels. */
 export const WORN_MARGIN = 12;
 
 /**
@@ -80,96 +96,63 @@ export const EQUIPMENT_DATA = {
     name: 't-shirt',
     slot: 'clothes',
     bonus: {},
-    image: 'items/t-shirt/icon.png',
-    worn: {
-      body: 'items/t-shirt/body.png',
-      rightHand: 'items/t-shirt/right-hand.png',
-      leftHand: 'items/t-shirt/left-hand.png',
-    },
+    image: 'items/t-shirt.png',
   },
   hoodie: {
     id: 1004,
     name: 'hoodie',
     slot: 'clothes',
     bonus: {},
-    image: 'items/hoodie/icon.png',
-    worn: {
-      body: 'items/hoodie/body.png',
-      rightHand: 'items/hoodie/right-hand.png',
-      leftHand: 'items/hoodie/left-hand.png',
-    },
+    image: 'items/hoodie.png',
   },
   jeans: {
     id: 1005,
     name: 'jeans',
     slot: 'pants',
     bonus: {},
-    image: 'items/jeans/icon.png',
-    worn: {
-      body: 'items/jeans/body.png',
-      rightFoot: 'items/jeans/right-foot.png',
-      leftFoot: 'items/jeans/left-foot.png',
-    },
+    image: 'items/jeans.png',
   },
   trackPants: {
     id: 1006,
     name: 'track pants',
     slot: 'pants',
     bonus: {},
-    image: 'items/track-pants/icon.png',
-    worn: {
-      body: 'items/track-pants/body.png',
-      rightFoot: 'items/track-pants/right-foot.png',
-      leftFoot: 'items/track-pants/left-foot.png',
-    },
+    image: 'items/track-pants.png',
   },
   sneakers: {
     id: 1007,
     name: 'sneakers',
     slot: 'shoes',
     bonus: { walkSpeed: 0.2 },
-    image: 'items/sneakers/icon.png',
-    worn: {
-      rightFoot: 'items/sneakers/right-foot.png',
-      leftFoot: 'items/sneakers/left-foot.png',
-    },
+    image: 'items/sneakers.png',
   },
   boots: {
     id: 1008,
     name: 'boots',
     slot: 'shoes',
     bonus: { walkSpeed: 0.5 },
-    image: 'items/boots/icon.png',
-    worn: {
-      rightFoot: 'items/boots/right-foot.png',
-      leftFoot: 'items/boots/left-foot.png',
-    },
+    image: 'items/boots.png',
   },
   spikyHair: {
     id: 1009,
     name: 'spiky hair',
     slot: 'hair',
     bonus: {},
-    image: 'items/spiky-hair/icon.png',
-    worn: { head: 'items/spiky-hair/head.png' },
-    behind: 'items/spiky-hair/behind.png',
+    image: 'items/spiky-hair.png',
   },
   longHair: {
     id: 1010,
     name: 'long hair',
     slot: 'hair',
     bonus: {},
-    image: 'items/long-hair/icon.png',
-    worn: { head: 'items/long-hair/head.png' },
-    behind: 'items/long-hair/behind.png',
+    image: 'items/long-hair.png',
   },
   cap: {
     id: 1011,
     name: 'cap',
     slot: 'hat',
     bonus: {},
-    image: 'items/cap/icon.png',
-    worn: { head: 'items/cap/head.png' },
+    image: 'items/cap.png',
     hidesHairAbove: 7,
   },
   crown: {
@@ -177,55 +160,48 @@ export const EQUIPMENT_DATA = {
     name: 'crown',
     slot: 'hat',
     bonus: {},
-    image: 'items/crown/icon.png',
-    worn: { head: 'items/crown/head.png' },
+    image: 'items/crown.png',
   },
   glasses: {
     id: 1013,
     name: 'glasses',
     slot: 'face',
     bonus: {},
-    image: 'items/glasses/icon.png',
-    worn: { head: 'items/glasses/head.png' },
+    image: 'items/glasses.png',
   },
   sunglasses: {
     id: 1014,
     name: 'sunglasses',
     slot: 'face',
     bonus: {},
-    image: 'items/sunglasses/icon.png',
-    worn: { head: 'items/sunglasses/head.png' },
+    image: 'items/sunglasses.png',
   },
   amulet: {
     id: 1015,
     name: 'amulet',
     slot: 'neck',
     bonus: {},
-    image: 'items/amulet/icon.png',
-    worn: { body: 'items/amulet/body.png' },
+    image: 'items/amulet.png',
   },
   scarf: {
     id: 1016,
     name: 'scarf',
     slot: 'neck',
     bonus: {},
-    image: 'items/scarf/icon.png',
-    worn: { body: 'items/scarf/body.png' },
+    image: 'items/scarf.png',
   },
   bowlCut: {
     id: 1017,
     name: 'bowl cut',
     slot: 'hair',
     bonus: {},
-    image: 'items/bowl-cut/icon.png',
-    worn: { head: 'items/bowl-cut/head.png' },
+    image: 'items/bowl-cut.png',
   },
   spiralGlasses: {
     id: 1018,
     name: 'spiral glasses',
     slot: 'face',
     bonus: {},
-    image: 'items/spiral-glasses/icon.png',
-    worn: { head: 'items/spiral-glasses/head.png' },
+    image: 'items/spiral-glasses.png',
   },
 } satisfies Record<string, EquipmentData>;

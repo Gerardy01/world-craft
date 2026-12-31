@@ -22,14 +22,18 @@ import { Inventory } from '../inventory/Inventory';
 import type { WorldConnection, WorldEvents } from '../net/WorldConnection';
 import { createNameLabel, placeNameLabel } from '../NameLabel';
 import { RemotePlayers } from '../RemotePlayers';
+import { loadSounds, Sounds } from '../Sounds';
 import { createItemIcon, createTileset, loadBlockImages } from '../textures';
 import { TileInput, type Tile } from '../TileInput';
 import { ConnectionNotice } from '../ui/ConnectionNotice';
 import { DevTool } from '../ui/DevTool';
 import { FullscreenButton } from '../ui/FullscreenButton';
+import { ItemDialog } from '../ui/ItemDialog';
 import { InventoryPanel } from '../ui/InventoryPanel';
 import { hideLoadingScreen } from '../ui/loadingScreen';
 import { TouchControls } from '../ui/TouchControls';
+import { getItemName } from '../items/items';
+import { getDropTile } from '../world/dropTile';
 import { DroppedItems } from '../world/DroppedItems';
 import { Health } from '../world/Health';
 import { getReach, isInArea, overlapsTile } from '../world/reach';
@@ -67,8 +71,11 @@ export class GameScene extends Phaser.Scene {
   private tileInput!: TileInput;
   private blockOverlay!: BlockOverlay;
   private hitSmoke!: HitSmoke;
+  private sounds!: Sounds;
   private inventoryPanel!: InventoryPanel;
   private inventory!: Inventory;
+  /** Asking how many to drop or trash, or already closed. */
+  private itemDialog?: ItemDialog;
   private droppedItems: DroppedItems;
   private droppedSprites!: DroppedItemSprites;
   private remotePlayers!: RemotePlayers;
@@ -98,6 +105,7 @@ export class GameScene extends Phaser.Scene {
     loadBlockImages(this);
     loadHitSmoke(this);
     loadCharacter(this);
+    loadSounds(this);
   }
 
   create(): void {
@@ -109,6 +117,7 @@ export class GameScene extends Phaser.Scene {
     this.droppedSprites = new DroppedItemSprites(this);
     this.blockOverlay = new BlockOverlay(this);
     this.hitSmoke = new HitSmoke(this);
+    this.sounds = new Sounds(this);
 
     this.remotePlayers = new RemotePlayers(this);
     this.player = new Player(this, this.snapshot.you);
@@ -140,14 +149,19 @@ export class GameScene extends Phaser.Scene {
     // block from hitting it right away.
     this.inventoryPanel = new InventoryPanel(
       (itemId) => createItemIcon(this, itemId),
-      () => this.tileInput.cancel(),
-      (itemId, equipped) => {
-        if (this.online) this.connection.equip(itemId, equipped);
+      {
+        onSelect: () => this.tileInput.cancel(),
+        onEquip: (itemId, equipped) => {
+          if (this.online) this.connection.equip(itemId, equipped);
+        },
+        onDrop: (itemId) => this.askDrop(itemId),
+        onTrash: (itemId) => this.askTrash(itemId),
       },
     );
     this.inventory = new Inventory((stacks) => {
       this.inventoryPanel.update(stacks);
       this.character.setEquipped(this.inventory.equipped);
+      this.itemDialog?.update();
     });
     if (this.snapshot.devTool) {
       const devTool = new DevTool(
@@ -164,6 +178,7 @@ export class GameScene extends Phaser.Scene {
       zoom.destroy();
       this.tileInput.destroy();
       this.inventoryPanel.destroy();
+      this.itemDialog?.close();
       fullscreenButton.destroy();
       this.connectionNotice.destroy();
     });
@@ -185,7 +200,7 @@ export class GameScene extends Phaser.Scene {
 
     this.showSnapshot(this.snapshot);
     this.connection.listen(this.createEvents());
-    hideLoadingScreen(this.game);
+    hideLoadingScreen(this.game, () => this.sounds.playEntrance());
   }
 
   update(_time: number, delta: number): void {
@@ -216,7 +231,7 @@ export class GameScene extends Phaser.Scene {
       right: right.isDown || d.isDown || !!touch?.right,
       jump: up.isDown || w.isDown || space.isDown || !!touch?.jump,
     };
-    this.player.applyInput(input, this.inventory.stats.walkSpeed);
+    if (this.player.applyInput(input, this.inventory.stats.walkSpeed)) this.sounds.play('jump');
     if (this.world.restoreBlocks(this.time.now)) this.blockOverlay.drawCracks(this.world);
     // A release during a stutter only arrives after it, so don't count the whole
     // stutter as holding: a single tap would hit twice.
@@ -291,6 +306,7 @@ export class GameScene extends Phaser.Scene {
     this.player.faceColumn(x);
     this.character.swing();
     this.showHit({ x, y }, result === 'broken');
+    this.sounds.play(result === 'broken' ? 'break' : 'hit');
     if (result === 'broken') this.tiles.refresh(x, y);
     if (result !== 'none') this.blockOverlay.drawCracks(this.world);
 
@@ -298,6 +314,49 @@ export class GameScene extends Phaser.Scene {
     this.sendMove();
     this.connection.hit(x, y, (tile) => answered(() => tile));
     return true;
+  }
+
+  private askDrop(itemId: number): void {
+    this.openItemDialog(itemId, 'Drop', (count) => {
+      const { body, facing } = this.player;
+      if (!getDropTile(this.world, body, facing)) return 'There is no room next to you. Move and try again.';
+      // The server has to know which way they are facing.
+      this.sendMove();
+      this.connection.drop(itemId, count);
+      return undefined;
+    });
+  }
+
+  private askTrash(itemId: number): void {
+    const warning = 'It will be gone for good. This can\'t be undone.';
+    this.openItemDialog(
+      itemId,
+      'Trash',
+      (count) => {
+        this.connection.trash(itemId, count);
+        return undefined;
+      },
+      warning,
+    );
+  }
+
+  private openItemDialog(
+    itemId: number,
+    action: string,
+    onDone: (count: number) => string | undefined,
+    warning?: string,
+  ): void {
+    if (!this.online || this.respawning) return;
+    this.tileInput.cancel();
+    this.itemDialog?.close();
+    this.itemDialog = new ItemDialog({
+      action,
+      itemName: getItemName(itemId),
+      icon: createItemIcon(this, itemId),
+      getMax: () => this.inventory.count(itemId),
+      warning,
+      onDone,
+    });
   }
 
   /** Smoke over a tile: a big cloud for something breaking, a small one for the rest. */
@@ -322,6 +381,7 @@ export class GameScene extends Phaser.Scene {
     this.character.swing();
     this.tiles.refresh(x, y);
     this.puff({ x, y });
+    this.sounds.play('place');
     // Building in front of a damaged wall restores it.
     this.blockOverlay.drawCracks(this.world);
     this.inventory.use(blockId);
@@ -370,28 +430,43 @@ export class GameScene extends Phaser.Scene {
     return {
       tile: (tile, hit, playerId) => {
         this.remotePlayers.swing(playerId);
+        const soundX = (tile.x + 0.5) * TILE_SIZE;
+        const soundY = (tile.y + 0.5) * TILE_SIZE;
         if (hit) {
           const { blockId, wallId } = this.world.getTile(tile.x, tile.y);
-          this.showHit(tile, tile.blockId !== blockId || tile.wallId !== wallId);
+          const broken = tile.blockId !== blockId || tile.wallId !== wallId;
+          this.showHit(tile, broken);
+          this.sounds.playFromOther(broken ? 'break' : 'hit', soundX, soundY);
         } else {
           // Someone else placed something here
           this.puff(tile);
+          this.sounds.playFromOther('place', soundX, soundY);
         }
         // Otherwise the answer that is still to come will be newer.
         if (!this.unanswered.has(`${tile.x},${tile.y}`)) this.showTile(tile);
       },
-      itemDropped: (item) => this.droppedItems.add(item),
+      itemDropped: (item, playerId) => {
+        this.droppedItems.add(item);
+        if (playerId === this.playerId) this.sounds.play('drop');
+        else if (playerId !== undefined) this.sounds.playFromOther('drop', item.x, item.y);
+      },
       itemPickedUp: (itemId, playerId) => {
         const item = this.droppedItems.remove(itemId);
         const isMine = playerId === this.playerId;
         const target = isMine ? this.player : this.remotePlayers.getSprite(playerId);
         if (item && target) this.droppedSprites.pickUp(item, target);
+        if (isMine) this.sounds.play('pickup');
+        else if (target) this.sounds.playFromOther('pickup', target.x, target.y);
       },
       inventory: (stacks) => this.inventory.update(stacks),
       playerJoined: (player) => this.remotePlayers.add(player),
       playerLeft: (id) => this.remotePlayers.remove(id),
       playerEquipped: (id, equipped) => this.remotePlayers.setEquipped(id, equipped),
-      playerHurt: (id, died) => this.remotePlayers.hurt(id, died),
+      playerHurt: (id, died) => {
+        this.remotePlayers.hurt(id, died);
+        const sprite = this.remotePlayers.getSprite(id);
+        if (sprite) this.sounds.playFromOther(died ? 'die' : 'hurt', sprite.x, sprite.y);
+      },
       playersMoved: (players) => players.forEach((player) => this.remotePlayers.move(player)),
       moveTo: (x, y) => this.player.teleport({ x, y }),
       disconnected: () => this.setOnline(false),
@@ -428,6 +503,7 @@ export class GameScene extends Phaser.Scene {
   private setOnline(online: boolean): void {
     this.online = online;
     this.connectionNotice.show(!online);
+    this.itemDialog?.close();
     this.tileInput.cancel();
     this.blockOverlay.hideReach();
     if (online) this.physics.resume();
@@ -462,6 +538,7 @@ export class GameScene extends Phaser.Scene {
     this.hurtAgainAt = now + PLAYER_HURT_COOLDOWN;
     if (this.health.takeDamage(damage, now)) return true;
     this.character.hurt();
+    this.sounds.play('hurt');
     this.connection.hurt(false);
     return false;
   }
@@ -469,7 +546,9 @@ export class GameScene extends Phaser.Scene {
   /** Leaves the player where they died for a moment, before they are back at the door. */
   private die(): void {
     this.character.die();
+    this.sounds.play('die');
     this.connection.hurt(true);
+    this.itemDialog?.close();
     this.tileInput.cancel();
     this.blockOverlay.hideReach();
     this.player.body.stop();

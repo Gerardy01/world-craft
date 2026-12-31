@@ -1,4 +1,5 @@
 import { ApiClient, ApiError, SignedOutError, type Account } from './api/ApiClient';
+import './audioContext';
 import { type EndReason, WorldConnection } from './net/WorldConnection';
 import { showHome } from './ui/screens/homeScreen';
 import { showLogin } from './ui/screens/loginScreen';

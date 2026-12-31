@@ -1,6 +1,5 @@
 import { BLOCK_RESTORE_TIME } from '../config';
 import { createBehavior, type BehaviorData, type BlockBehavior, type Touch } from './behaviors';
-import type { SmartTileSprites } from './smartTile';
 
 /** 'wall' blocks are the background: behind the normal blocks, and never in anyone's way. */
 export type BlockLayer = 'block' | 'wall';
@@ -21,8 +20,8 @@ export interface BlockData {
   behaviors?: BehaviorData[];
   /** PNG in the `public` folder, e.g. 'blocks/dirt.png'. */
   image?: string;
-  /** Instead of `image`: a PNG per position, picked by which neighbours the block has. */
-  smartTile?: SmartTileSprites;
+  /** Instead of `image`: a PNG with a sprite per position, picked by which neighbours the block has. See SPRITE_CELLS. */
+  smartTile?: string;
   /** Placeholder look for as long as there is no image. */
   color?: { base: string; edge: string };
 }
@@ -39,7 +38,7 @@ export class Block {
   readonly layer: BlockLayer;
   readonly solid: boolean;
   readonly image?: string;
-  readonly smartTile?: SmartTileSprites;
+  readonly smartTile?: string;
   readonly color?: { base: string; edge: string };
   private readonly behaviors: BlockBehavior[];
 

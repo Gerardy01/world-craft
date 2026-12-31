@@ -8,7 +8,7 @@
 /* On the body because the touch buttons are placed by these too. */
 body {
   --slot-size: 48px;
-  --inventory-handle: 26px;
+  --inventory-handle: 38px;
   --inventory-bottom: calc(8px + env(safe-area-inset-bottom));
   --inventory-height: calc(
     var(--inventory-handle) + var(--slot-size) + var(--inventory-rise) + var(--inventory-bottom)
@@ -54,6 +54,54 @@ body.inventory-dragging {
   margin: auto;
   border-radius: 3px;
   background: rgb(255 255 255 / 0.7);
+}
+
+/* On either side of the handle, for the selected item. */
+.inventory-action {
+  position: absolute;
+  top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px 0 8px;
+  border: 2px solid rgb(255 255 255 / 0.5);
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.35);
+  color: #fff;
+  font: bold 13px system-ui, sans-serif;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.inventory-action[hidden] {
+  display: none;
+}
+
+/* A bit more room for fingers than it looks */
+.inventory-action::after {
+  content: '';
+  position: absolute;
+  inset: -6px -8px -4px;
+}
+
+.inventory-action:active {
+  border-color: #ffd23f;
+}
+
+.inventory-action svg {
+  width: 16px;
+  height: 16px;
+  fill: currentcolor;
+}
+
+.inventory-drop {
+  left: 10px;
+}
+
+.inventory-trash {
+  right: 10px;
+  color: #ffb3a8;
 }
 
 .inventory-grid {

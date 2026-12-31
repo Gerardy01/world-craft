@@ -68,8 +68,8 @@ export class Player extends Phaser.GameObjects.Zone {
     });
   }
 
-  /** `walkSpeed` is the one of their stats. */
-  applyInput(input: PlayerInput, walkSpeed: number): void {
+  /** `walkSpeed` is the one of their stats. Returns whether this started a jump. */
+  applyInput(input: PlayerInput, walkSpeed: number): boolean {
     const direction = Number(input.right) - Number(input.left);
     if (this.scene.time.now >= this.walkBlockedUntil) {
       this.body.setVelocityX(direction * PLAYER_WALK_SPEED * walkSpeed);
@@ -80,7 +80,8 @@ export class Player extends Phaser.GameObjects.Zone {
     const jumpPressed = input.jump && !this.wasJumpHeld;
     this.wasJumpHeld = input.jump;
 
-    if (jumpPressed && this.body.blocked.down) {
+    const jumps = jumpPressed && this.body.blocked.down;
+    if (jumps) {
       this.body.setVelocityY(-PLAYER_JUMP_SPEED);
       this.riseVelocity = -PLAYER_JUMP_SPEED;
       this.jumping = true;
@@ -89,6 +90,7 @@ export class Player extends Phaser.GameObjects.Zone {
       this.body.setVelocityY(0);
       this.riseVelocity = 0;
     }
+    return jumps;
   }
 
   /**
