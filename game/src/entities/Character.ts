@@ -53,6 +53,9 @@ const HURT_HEAD_FRAME = 6;
 /** Only the eyes and mouth of those two heads. */
 const FACE_FRAME = 7;
 const HURT_FACE_FRAME = 8;
+/** Those with the mouth open. */
+const TALK_HEAD_FRAME = 9;
+const TALK_FACE_FRAME = 10;
 /** What is left of the rest of a player who is invisible, for themselves: one shape in this color (from 0 to 1). */
 const GHOST_COLOR = { r: 0.92, g: 0.96, b: 1 };
 const GHOST_ALPHA = 0.4;
@@ -73,6 +76,13 @@ const STRIKE_TIME = 200;
 const STRIKE_DOWN = 0.4;
 const ARM_RAISED = -2.5;
 const ARM_STRUCK = -0.5;
+
+/** Talking: time for each letter, and the shortest and longest it takes, in ms. */
+const TALK_TIME_PER_LETTER = 60;
+const MIN_TALK_TIME = 700;
+const MAX_TALK_TIME = 4000;
+/** Time for opening and closing the mouth once, in ms. */
+const SYLLABLE_TIME = 240;
 
 /** How long getting hurt shows, in ms. */
 const HURT_TIME = 400;
@@ -162,6 +172,8 @@ export class Character extends Phaser.GameObjects.Container {
   private strike?: number;
   /** Time left of showing that it got hurt, in ms. */
   private hurtTime = 0;
+  /** Time left of talking, in ms. */
+  private talkTime = 0;
   /** Time since it died, in ms, or undefined if it is alive. */
   private deadTime?: number;
   private readonly pictures = {} as Record<BodyPart, Phaser.GameObjects.Image>;
@@ -283,6 +295,11 @@ export class Character extends Phaser.GameObjects.Container {
     this.bigFlapTime = BIG_FLAP_TIME;
   }
 
+  /** Moves the mouth for about as long as saying this takes. */
+  talk(message: string): void {
+    this.talkTime = Phaser.Math.Clamp(message.length * TALK_TIME_PER_LETTER, MIN_TALK_TIME, MAX_TALK_TIME);
+  }
+
   hurt(): void {
     this.hurtTime = HURT_TIME;
   }
@@ -318,12 +335,14 @@ export class Character extends Phaser.GameObjects.Container {
       if (this.strike >= 1) this.strike = undefined;
     }
     this.hurtTime = Math.max(this.hurtTime - delta, 0);
+    this.talkTime = Math.max(this.talkTime - delta, 0);
     this.bigFlapTime = Math.max(this.bigFlapTime - delta, 0);
     if (this.deadTime !== undefined) {
       this.deadTime += delta;
       if (this.deadTime > PLAYER_DIE_TIME + GONE_TIME) this.revive();
     }
     this.pose();
+    this.poseFace();
     this.poseHurt();
     this.poseHairBehind();
     this.poseBack();
@@ -376,14 +395,27 @@ export class Character extends Phaser.GameObjects.Container {
     return angle;
   }
 
+  /** The mouth goes up and down while talking, and the head a little along with it. That also shows under a helmet. */
+  private poseFace(): void {
+    const { head } = this.parts;
+    const syllable = (this.talkTime / SYLLABLE_TIME) * Math.PI * 2;
+    const talking = this.talkTime > 0;
+    const open = talking && Math.sin(syllable) > 0;
+    const hurt = this.hurtTime > 0 || this.deadTime !== undefined;
+    const [headFrame, faceFrame] = hurt
+      ? [HURT_HEAD_FRAME, HURT_FACE_FRAME]
+      : open
+        ? [TALK_HEAD_FRAME, TALK_FACE_FRAME]
+        : [PARTS.head.frame, FACE_FRAME];
+    this.pictures.head.setFrame(headFrame, false, false);
+    this.ghostFace.setFrame(faceFrame, false, false);
+    if (talking) head.rotation -= Math.max(Math.sin(syllable), 0) * 0.07;
+  }
+
   /** On top of the normal pose: flinching, with a red overlay. */
   private poseHurt(): void {
     const { head, leftHand, rightHand } = this.parts;
-    const dead = this.deadTime !== undefined;
     const pain = this.hurtTime / HURT_TIME;
-    const hurt = pain > 0 || dead;
-    this.pictures.head.setFrame(hurt ? HURT_HEAD_FRAME : PARTS.head.frame, false, false);
-    this.ghostFace.setFrame(hurt ? HURT_FACE_FRAME : FACE_FRAME, false, false);
 
     const { r, g, b } = Phaser.Display.Color.Interpolate.ColorWithColor(NO_TINT, HURT_COLOR, 1, pain);
     const tint = Phaser.Display.Color.GetColor(r, g, b);

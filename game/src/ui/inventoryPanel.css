@@ -1,10 +1,3 @@
-/* Registered as a length so that it can be animated. */
-@property --inventory-rise {
-  syntax: '<length>';
-  inherits: true;
-  initial-value: 0px;
-}
-
 /* On the body because the touch buttons are placed by these too. */
 body {
   --slot-size: 48px;
@@ -13,11 +6,6 @@ body {
   --inventory-height: calc(
     var(--inventory-handle) + var(--slot-size) + var(--inventory-rise) + var(--inventory-bottom)
   );
-  transition: --inventory-rise 0.2s ease-out;
-}
-
-body.inventory-dragging {
-  transition: none;
 }
 
 .inventory {
@@ -35,40 +23,12 @@ body.inventory-dragging {
   transition: background-color 0.2s;
 }
 
-/* All the way down there is only the handle left, and the rest of the game is free to tap. */
 .inventory.put-away {
   background: transparent;
-  pointer-events: none;
-}
-
-.inventory.put-away .inventory-handle {
-  width: 120px;
-  margin: 0 auto;
-  pointer-events: auto;
 }
 
 .inventory-handle {
-  display: block;
-  width: 100%;
   height: var(--inventory-handle);
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: grab;
-  touch-action: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.inventory-handle::before {
-  content: '';
-  display: block;
-  width: 56px;
-  height: 5px;
-  margin: auto;
-  border-radius: 3px;
-  background: rgb(255 255 255 / 0.7);
-  /* Stands out against whatever is behind it. */
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
 }
 
 /* On either side of the handle, for the selected item. */

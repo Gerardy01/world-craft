@@ -1,7 +1,7 @@
 .fullscreen-control {
   --size: 44px;
   position: fixed;
-  top: calc(12px + env(safe-area-inset-top));
+  top: var(--hud-top);
   right: calc(12px + env(safe-area-inset-right));
 }
 

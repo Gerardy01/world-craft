@@ -1,0 +1,28 @@
+.player-name {
+  color: #fff;
+  /* An outline, so that it can be read against anything. */
+  text-shadow:
+    0 0 2px #000,
+    0 0 2px #000,
+    0 1px 1px #000;
+}
+
+.player-name.world-owner {
+  color: #6df26d;
+}
+
+/* Lighter than the owner */
+.player-name.co-admin {
+  color: #c8f9b4;
+}
+
+.player-name.with-role::before {
+  content: '@';
+}
+
+.player-name.dark {
+  text-shadow:
+    0 0 2px #fff,
+    0 0 2px #fff,
+    0 0 3px #fff;
+}

@@ -1,5 +1,6 @@
 import { ApiClient, ApiError, SignedOutError, type Account } from './api/ApiClient';
 import './audioContext';
+import { Chat } from './chat/Chat';
 import { type EndReason, WorldConnection } from './net/WorldConnection';
 import { showHome } from './ui/screens/homeScreen';
 import { showLogin } from './ui/screens/loginScreen';
@@ -17,6 +18,7 @@ const END_NOTICES: Record<Exclude<EndReason, 'signedOut' | 'passwordChanged'>, s
 };
 
 const api = new ApiClient();
+const chat = new Chat();
 // Shows from the start (see index.html), and while a world is being opened.
 const loading = document.getElementById('loading')!;
 
@@ -29,6 +31,8 @@ async function run(): Promise<never> {
   let notice = '';
   let homeNotice = '';
   let worldName = '';
+  /** Whose chat it is, by account id. */
+  let chatOwner = '';
   /** The world to go straight into, once logged in. */
   let wanted = readWorldFromUrl();
   // Also drops a name that no world can have.
@@ -36,6 +40,7 @@ async function run(): Promise<never> {
   for (;;) {
     loading.hidden = true;
     if (!account) {
+      chat.hide();
       account = await showLogin(api, notice);
       notice = '';
     }
@@ -44,6 +49,9 @@ async function run(): Promise<never> {
       if (!account) notice = SIGNED_OUT;
       continue;
     }
+
+    if (account.id !== chatOwner) chat.clear();
+    chatOwner = account.id;
 
     // Phaser is most of the download: get it while the player is typing.
     const game = import('./playWorld');
@@ -69,11 +77,14 @@ async function run(): Promise<never> {
         continue;
       }
     } else {
-      const result = await showHome(api, account, worldName, homeNotice);
+      const home = showHome(api, account, worldName, homeNotice);
+      chat.showAtHome();
+      const result = await home;
       homeNotice = '';
       if (result.type !== 'enter') {
         account = undefined;
         worldName = '';
+        chatOwner = '';
         if (result.type === 'signedOut') notice = SIGNED_OUT;
         continue;
       }
@@ -83,7 +94,7 @@ async function run(): Promise<never> {
 
     loading.hidden = false;
     setWorldInUrl(worldName);
-    const reason = await (await game).playWorld(api, visit.connection, visit.snapshot);
+    const reason = await (await game).playWorld(api, visit.connection, visit.snapshot, chat);
     if (typeof reason === 'object') {
       wanted = reason.goTo;
     } else if (reason === 'signedOut' || reason === 'passwordChanged') {

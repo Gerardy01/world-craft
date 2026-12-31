@@ -2,29 +2,17 @@ import { getEquipment, getItemName } from '../items/items';
 import type { ItemStack } from '../net/protocol';
 import { DROP_ICON, HIT_ICON, TICK_ICON, TRASH_ICON, WRENCH_ICON } from './icons';
 import './inventoryPanel.css';
+import { Level, PanelSlider } from './PanelSlider';
 
 /** Rows shown when open. The rest can be scrolled to. */
 const MIN_OPEN_ROWS = 2;
 const MAX_OPEN_ROWS = 4;
 /** The most of the screen's height the open panel takes, so the player stays visible. */
 const MAX_OPEN_SHARE = 0.42;
-/** A finger that moved less than this is a tap, in px. */
-const DRAG_THRESHOLD = 6;
-/** Flicking faster than this opens or closes the panel however far it was dragged, in px/ms. */
-const FLICK_SPEED = 0.3;
-/** That speed is measured over this long before letting go, in ms. */
-const FLICK_TIME = 100;
 /** How long the name of a picked item shows, in ms. */
 const NAME_TIME = 1500;
 /** Room left between that and the sides of the panel, in px. */
 const NAME_MARGIN = 4;
-
-/** How far up the panel is, from lowest to highest: only the handle, one row, or more rows. */
-const enum Level {
-  Hidden,
-  Row,
-  Open,
-}
 
 interface Slot {
   /** Undefined for the first slot, which is for tools. */
@@ -47,15 +35,6 @@ export interface InventoryActions {
   onTrash: (itemId: number) => void;
 }
 
-interface Drag {
-  pointerId: number;
-  startY: number;
-  startRise: number;
-  moved: boolean;
-  /** Where the finger has been, oldest first. */
-  recent: { y: number; time: number }[];
-}
-
 /**
  * The player's items, at the bottom of the screen. It shows one row; dragging it up
  * (or tapping the handle, or the I key) shows more, and dragging it down leaves only
@@ -65,7 +44,7 @@ interface Drag {
  * trashed with the buttons on either side of the handle.
  */
 export class InventoryPanel {
-  private readonly parent: HTMLElement;
+  private readonly slider: PanelSlider;
   private readonly root = document.createElement('div');
   private readonly handle = document.createElement('button');
   private readonly grid = document.createElement('div');
@@ -86,16 +65,10 @@ export class InventoryPanel {
   /** Boxes without an item, filling up the rows. */
   private readonly emptySlots: HTMLElement[] = [];
 
-  private level = Level.Row;
-  /** How far the panel is pulled up from showing one row, in px. Negative if lower. */
-  private rise = 0;
-  private minRise = 0;
-  private maxRise = 0;
+  /** Small is a single row. */
+  private level = Level.Small;
   /** Whether there are more rows than the open panel shows. */
   private hasMoreRows = false;
-  private drag?: Drag;
-  /** Whether the last press on the panel was a drag, not a tap. */
-  private dragged = false;
 
   constructor(
     createIcon: (itemId: number) => HTMLElement,
@@ -104,10 +77,9 @@ export class InventoryPanel {
   ) {
     this.createIcon = createIcon;
     this.actions = actions;
-    this.parent = parent;
     this.root.className = 'inventory';
     this.handle.type = 'button';
-    this.handle.className = 'inventory-handle';
+    this.handle.className = 'panel-handle inventory-handle';
     this.handle.ariaLabel = 'Inventory';
     this.grid.className = 'inventory-grid';
     this.itemName.className = 'inventory-name';
@@ -115,6 +87,16 @@ export class InventoryPanel {
     this.trashButton = this.createAction('Trash', TRASH_ICON, actions.onTrash);
     this.root.append(this.handle, this.dropButton, this.trashButton, this.grid, this.itemName);
     parent.append(this.root);
+    this.slider = new PanelSlider({
+      root: this.root,
+      handle: this.handle,
+      name: 'inventory',
+      opens: 'up',
+      parent,
+      // More rows than fit: dragging the open grid scrolls it, only the handle closes it.
+      mayDrag: (target) => !(this.grid.contains(target) && this.grid.classList.contains('scrollable')),
+      onLevel: (level) => this.showLevel(level),
+    });
 
     this.slots = [{ button: this.createButton('', undefined) }];
     this.setTool('Hit');
@@ -166,45 +148,21 @@ export class InventoryPanel {
 
   destroy(): void {
     this.listeners.abort();
+    this.slider.destroy();
     clearTimeout(this.nameTimer);
     this.root.remove();
-    this.parent.classList.remove('inventory-dragging');
-    this.parent.style.removeProperty('--inventory-rise');
   }
 
   private listen(): void {
     const { signal } = this.listeners;
-    this.handle.addEventListener(
-      'click',
-      () => {
-        // Otherwise the button keeps focus and Space (jump) would press it again.
-        this.handle.blur();
-        this.toggle();
-      },
-      { signal },
-    );
-    this.root.addEventListener('pointerdown', (e) => this.startDrag(e), { signal });
     this.grid.addEventListener('scroll', () => this.hideName(), { signal });
-    // Letting go after a drag must not also press the slot or handle under the finger.
-    this.root.addEventListener(
-      'click',
-      (e) => {
-        if (!this.dragged) return;
-        this.dragged = false;
-        e.stopPropagation();
-      },
-      { signal, capture: true },
-    );
     this.root.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
-    window.addEventListener('pointermove', (e) => this.moveDrag(e), { signal });
-    window.addEventListener('pointerup', (e) => this.endDrag(e), { signal });
-    window.addEventListener('pointercancel', (e) => this.endDrag(e), { signal });
     window.addEventListener('resize', () => this.layout(), { signal });
     window.addEventListener(
       'keydown',
       (e) => {
         if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-        if (e.key.toLowerCase() === 'i') this.toggle();
+        if (e.key.toLowerCase() === 'i') this.slider.toggle();
         else if (/^[1-9]$/.test(e.key)) {
           const slot = this.slots[Number(e.key) - 1];
           if (slot) this.press(slot.itemId);
@@ -212,76 +170,6 @@ export class InventoryPanel {
       },
       { signal },
     );
-  }
-
-  private startDrag(event: PointerEvent): void {
-    if (this.drag || event.button !== 0) return;
-    this.dragged = false;
-    // More rows than fit: dragging the open grid scrolls it, only the handle closes it.
-    const onGrid = this.grid.contains(event.target as Node);
-    if (onGrid && this.grid.classList.contains('scrollable')) return;
-    this.drag = {
-      pointerId: event.pointerId,
-      startY: event.clientY,
-      startRise: this.rise,
-      moved: false,
-      recent: [{ y: event.clientY, time: event.timeStamp }],
-    };
-  }
-
-  private moveDrag(event: PointerEvent): void {
-    const { drag } = this;
-    if (drag?.pointerId !== event.pointerId) return;
-    drag.recent.push({ y: event.clientY, time: event.timeStamp });
-    const distance = drag.startY - event.clientY;
-    if (!drag.moved) {
-      if (Math.abs(distance) < DRAG_THRESHOLD) return;
-      drag.moved = true;
-      this.dragged = true;
-      // Follow the finger directly instead of easing towards it.
-      this.parent.classList.add('inventory-dragging');
-    }
-    this.setRise(drag.startRise + distance);
-  }
-
-  private endDrag(event: PointerEvent): void {
-    const { drag } = this;
-    if (drag?.pointerId !== event.pointerId) return;
-    this.drag = undefined;
-    if (!drag.moved) return;
-    this.parent.classList.remove('inventory-dragging');
-    this.setLevel(this.levelAfterDrag(getSpeed(drag.recent, event.timeStamp)));
-  }
-
-  /** A flick goes on to the next level that way; otherwise it is the nearest one. */
-  private levelAfterDrag(speed: number): Level {
-    const rises = [this.minRise, 0, this.maxRise];
-    if (speed > FLICK_SPEED) return Math.min(rises.filter((rise) => rise <= this.rise).length, Level.Open);
-    if (speed < -FLICK_SPEED) return Math.max(rises.filter((rise) => rise < this.rise).length - 1, Level.Hidden);
-    const distances = rises.map((rise) => Math.abs(rise - this.rise));
-    return distances.indexOf(Math.min(...distances));
-  }
-
-  /** For a tap: one level up, or from the highest back to one row. */
-  private toggle(): void {
-    this.setLevel(this.level === Level.Row ? Level.Open : Level.Row);
-  }
-
-  private setLevel(level: Level): void {
-    // Its item may move or go out of sight.
-    if (level !== this.level) this.hideName();
-    this.level = level;
-    this.handle.ariaExpanded = String(level === Level.Open);
-    this.setRise([this.minRise, 0, this.maxRise][level]);
-    this.updateScrolling();
-    this.highlight();
-  }
-
-  private setRise(rise: number): void {
-    this.rise = Math.min(Math.max(rise, this.minRise), this.maxRise);
-    this.root.classList.toggle('put-away', this.rise === this.minRise);
-    // On the parent, as the touch buttons move along with the panel.
-    this.parent.style.setProperty('--inventory-rise', `${this.rise}px`);
   }
 
   /** Works out how many rows fit on this screen and fills them up with empty slots. */
@@ -305,18 +193,19 @@ export class InventoryPanel {
       this.grid.append(empty);
     }
 
-    this.minRise = -this.slots[0].button.offsetHeight;
-    this.maxRise = (openRows - 1) * rowHeight;
     this.hasMoreRows = rows > openRows;
-    if (this.drag?.moved) this.setRise(this.rise);
-    else this.setLevel(this.level);
+    this.slider.setRange(this.slots[0].button.offsetHeight, (openRows - 1) * rowHeight);
   }
 
-  private updateScrolling(): void {
-    const open = this.level === Level.Open;
+  private showLevel(level: Level): void {
+    // Its item may move or go out of sight.
+    if (level !== this.level) this.hideName();
+    this.level = level;
+    const open = level === Level.Open;
     this.grid.classList.toggle('scrollable', open && this.hasMoreRows);
     // Otherwise it always shows the row with the hit slot.
     if (!open) this.grid.scrollTop = 0;
+    this.highlight();
   }
 
   private setTool(tool: Tool): void {
@@ -422,11 +311,4 @@ export class InventoryPanel {
     this.grid.insertBefore(button, this.emptySlots[0] ?? null);
     return button;
   }
-}
-
-/** How fast the finger was moving up just before `now`, in px/ms. */
-function getSpeed(recent: Drag['recent'], now: number): number {
-  const last = recent[recent.length - 1];
-  const first = recent.find(({ time }) => now - time <= FLICK_TIME);
-  return first && now > first.time ? (first.y - last.y) / (now - first.time) : 0;
 }

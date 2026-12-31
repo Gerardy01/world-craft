@@ -2,7 +2,7 @@
 .friends-control {
   --size: 44px;
   position: fixed;
-  top: calc(12px + env(safe-area-inset-top));
+  top: var(--hud-top);
   left: calc(68px + env(safe-area-inset-left));
 }
 

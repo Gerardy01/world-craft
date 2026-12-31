@@ -9,15 +9,17 @@ interface GameMenuActions {
   onExit: () => void;
 }
 
-/** Button (top left) that opens a menu to respawn or to leave the world. */
+/** Button (top left) that opens a menu to respawn or to leave the world. It also tells which world this is. */
 export class GameMenu {
+  private readonly worldName: string;
   private readonly actions: GameMenuActions;
   private readonly parent: HTMLElement;
   private readonly button = document.createElement('button');
   /** While the menu is open. */
   private closing?: AbortController;
 
-  constructor(actions: GameMenuActions, parent: HTMLElement = document.body) {
+  constructor(worldName: string, actions: GameMenuActions, parent: HTMLElement = document.body) {
+    this.worldName = worldName;
     this.actions = actions;
     this.parent = parent;
     this.button.type = 'button';
@@ -51,10 +53,13 @@ export class GameMenu {
     dialog.ariaLabel = 'Menu';
     const heading = document.createElement('h2');
     heading.textContent = 'Menu';
+    const world = document.createElement('p');
+    world.append('World: ', document.createElement('b'));
+    world.lastElementChild!.textContent = this.worldName;
     const { onRespawn, onExit } = this.actions;
     const back = this.createItem('Back', () => {});
     back.className = 'game-menu-back';
-    dialog.append(heading, this.createItem('Respawn', onRespawn), this.createItem('Exit world', onExit), back);
+    dialog.append(heading, world, this.createItem('Respawn', onRespawn), this.createItem('Exit world', onExit), back);
     signal.addEventListener('abort', () => dialog.remove());
     this.parent.append(dialog);
     openModal(dialog, () => this.close(), signal);

@@ -49,6 +49,10 @@ A friend request that isn't answered expires after 3 days; until then the sender
 
 Playing goes over [Socket.IO](https://socket.io) on the same port, at `/api/socket`, with the access token as `auth.token`. All messages are in [`src/game/protocol.ts`](src/game/protocol.ts). A player enters a world with `join`, which creates the world if there is none with that name.
 
+Chat goes to everyone in the same world with `chat`, and isn't saved: each game keeps the last 200 messages it got, until it is closed. A message has at most 120 characters, and a player can send 5 at once and then 1 per second. Players who are invisible can't chat, as that would give them away.
+
+With `status` a game tells that its player is typing a message or is in a menu, which the others see beside them.
+
 The server decides every hit, placement, drop and pickup. It gets positions from the game and only checks that they aren't too fast or outside the world, so it would not notice someone walking through blocks.
 
 A world belongs to whoever places a world lock in it, until they break that lock. Only they (`admin_id`) and those in `sub_admin_ids` can then hit and place blocks. The game calls those co-admins. Only the owner adds and removes them (`setCoAdmin`). The owner and co-admins can `pull` a player to them, `kill` them, or `ban` them for an hour, but never do anything to the owner. They can also lock blocks that have a `lock` in the block data, like the entrance (`lockBlock`). That turns them into their other form, which with `membersOnly` only they pass through; like all walking, that is up to the game. Only the owner can break the world lock, and use it to see who is a co-admin or banned (`getMembers`, `unban`). Bans are in `worlds.bans`, are checked in `join`, and go away along with the lock. The rules for building are in [`src/game/world/access.ts`](src/game/world/access.ts).

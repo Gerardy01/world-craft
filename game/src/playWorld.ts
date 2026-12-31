@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { ApiClient } from './api/ApiClient';
+import type { Chat } from './chat/Chat';
 import { audioContext } from './audioContext';
 import { GameScene } from './scenes/GameScene';
 import { prepareExitSound, type SoundName } from './Sounds';
@@ -16,17 +17,20 @@ export async function playWorld(
   api: ApiClient,
   connection: WorldConnection,
   snapshot: WorldSnapshot,
+  chat: Chat,
 ): Promise<EndReason | 'left' | Departure> {
   let leave!: (goTo?: string) => void;
   const left = new Promise<'left' | Departure>((resolve) => {
     leave = (goTo) => resolve(goTo === undefined ? 'left' : { goTo });
   });
-  const game = startGame(api, connection, snapshot, leave);
+  const scene = new GameScene(api, connection, snapshot, chat, leave);
+  const game = startGame(scene);
   // Handy for poking at the game from the browser console during development.
   if (import.meta.env.DEV) Object.assign(window, { game });
 
   const reason = await Promise.race([left, connection.ended]);
   connection.close();
+  scene.showDeparture(reason === 'banned');
   // Another world has a door of its own.
   const exitSound: SoundName | undefined = reason === 'left' ? 'door' : reason === 'banned' ? 'ban' : undefined;
   const playExitSound = exitSound && prepareExitSound(game, exitSound);
@@ -35,12 +39,7 @@ export async function playWorld(
   return reason;
 }
 
-function startGame(
-  api: ApiClient,
-  connection: WorldConnection,
-  snapshot: WorldSnapshot,
-  onLeave: (goTo?: string) => void,
-): Phaser.Game {
+function startGame(scene: GameScene): Phaser.Game {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',
@@ -59,7 +58,7 @@ function startGame(
       default: 'arcade',
       arcade: { gravity: { x: 0, y: 1200 } },
     },
-    scene: new GameScene(api, connection, snapshot, onLeave),
+    scene,
   });
 
   // Phaser applies that same limit for as long as the page is unfocused, which on

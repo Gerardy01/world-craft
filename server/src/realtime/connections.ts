@@ -8,6 +8,7 @@ import { TokenBucket } from '@/realtime/limits';
 import type { PlayerSocket } from '@/realtime/WorldRoom';
 import type { Visit, WorldServer } from '@/realtime/WorldServer';
 import { UsernameSchema } from '@/schema/account.schema';
+import { ChatTextSchema } from '@/schema/chat.schema';
 import { WorldNameSchema } from '@/schema/world.schema';
 
 type LiveServer = Server<ClientEvents, ServerEvents>;
@@ -116,6 +117,16 @@ function handlePlayer(
 
   socket.on('hurt', (died) => {
     if (typeof died === 'boolean') visit?.room.hurt(visit.player, died);
+  });
+
+  socket.on('chat', (text, done) => {
+    if (!visit || typeof done !== 'function') return;
+    const message = ChatTextSchema.safeParse(text);
+    done(message.success && visit.room.chat(visit.player, message.data));
+  });
+
+  socket.on('status', (status) => {
+    if (status === 'typing' || status === 'away' || status === null) visit?.room.setStatus(visit.player, status);
   });
 
   socket.on('addItem', (itemId) => visit?.room.addItem(visit.player, itemId));

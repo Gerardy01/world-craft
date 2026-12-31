@@ -1,7 +1,7 @@
 .toast {
   position: fixed;
-  /* Below the round buttons in the corners. */
-  top: calc(68px + env(safe-area-inset-top));
+  /* Below the round buttons in the corners and the chat. */
+  top: var(--notice-top);
   left: 50%;
   box-sizing: border-box;
   width: max-content;

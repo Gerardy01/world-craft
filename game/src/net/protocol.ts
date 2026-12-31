@@ -63,9 +63,13 @@ export interface PlayerTag {
   coAdmin: boolean;
 }
 
+/** What a player is busy with, which shows beside them: writing a message, or being in a menu or other window. */
+export type PlayerStatus = 'typing' | 'away' | null;
+
 export interface PlayerInfo extends PlayerPosition, PlayerTag {
   /** Ids of the items they have equipped. */
   equipped: number[];
+  status: PlayerStatus;
 }
 
 /** What a role can allow. The server has the details of each in config/permissions.json. */
@@ -174,6 +178,10 @@ export interface ClientEvents {
   trash(itemId: number, count: number): void;
   /** The player got hurt, or died of it. Only for the others to see. */
   hurt(died: boolean): void;
+  /** Says something to everyone in the world. The answer is whether they got it: not if it is too much at once. */
+  chat(text: string, done: (ok: boolean) => void): void;
+  /** What the player is busy with now, for the others to see. */
+  status(status: PlayerStatus): void;
   /** Gives one of MOD_ITEMS. This and the next one are only for those with the permission. The answer is an `inventory`. */
   addItem(itemId: number): void;
   /** Switches a power on or off. The answer is whether that was possible. */
@@ -216,6 +224,8 @@ export interface ServerEvents {
   itemPickedUp(itemId: number, playerId: number): void;
   /** The world was locked, its lock was removed, or the player became a co-admin or no longer is one. */
   access(access: WorldAccess): void;
+  /** Any player said something, also this one. It isn't saved anywhere. */
+  chat(playerId: number, text: string): void;
   /** The player's own items. */
   inventory(stacks: ItemStack[]): void;
   /** All of the player's powers, after one changed other than by `setPower`. */
@@ -223,6 +233,7 @@ export interface ServerEvents {
   playerJoined(player: PlayerInfo): void;
   playerLeft(playerId: number): void;
   playerEquipped(playerId: number, equipped: number[]): void;
+  playerStatus(playerId: number, status: PlayerStatus): void;
   playerHurt(playerId: number, died: boolean): void;
   /** Of any player, also this one. */
   playerTag(playerId: number, tag: PlayerTag): void;

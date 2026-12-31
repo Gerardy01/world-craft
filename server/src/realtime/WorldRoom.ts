@@ -7,6 +7,7 @@ import type {
   Permission,
   PlayerInfo,
   PlayerPosition,
+  PlayerStatus,
   PlayerTag,
   ServerEvents,
   TileState,
@@ -50,6 +51,9 @@ export interface RoomPlayer extends PlayerPosition {
   places: TokenBucket;
   /** For equipping, dropping, trashing, getting hurt, using the wrench, and what a role allows */
   changes: TokenBucket;
+  messages: TokenBucket;
+  status: PlayerStatus;
+  statuses: TokenBucket;
 }
 
 /** A world with players in it. Decides what happens there, and tells everyone. */
@@ -120,6 +124,9 @@ export class WorldRoom {
       hits: new TokenBucket(12, 12),
       places: new TokenBucket(15, 15),
       changes: new TokenBucket(10, 20),
+      messages: new TokenBucket(1, 5),
+      status: null,
+      statuses: new TokenBucket(5, 20),
     };
     this.broadcastAbout(player, (other) => other.emit('playerJoined', this.toInfo(player)));
     this.players.set(player.id, player);
@@ -257,6 +264,21 @@ export class WorldRoom {
       this.broadcast((other) => other.emit('playerLeft', player.id), player);
     }
     return true;
+  }
+
+  /** Passes on what a player says, without keeping it. Returns false if that is too much, or they are hidden: it would give them away. */
+  chat(player: RoomPlayer, text: string): boolean {
+    if (isHidden(player) || !player.messages.take()) return false;
+    this.broadcast((other) => other.emit('chat', player.id, text));
+    return true;
+  }
+
+  /** Shows the others what a player is busy with */
+  setStatus(player: RoomPlayer, status: PlayerStatus): void {
+    // Stopping always gets through, or it would stay there
+    if (status === player.status || (status !== null && !player.statuses.take())) return;
+    player.status = status;
+    this.broadcastAbout(player, (other) => other.emit('playerStatus', player.id, status));
   }
 
   /** Returns false if this player can't do that */
@@ -463,7 +485,7 @@ export class WorldRoom {
   }
 
   private toInfo(player: RoomPlayer): PlayerInfo {
-    return { ...toPosition(player), ...this.getTag(player), equipped: player.inventory.equipped };
+    return { ...toPosition(player), ...this.getTag(player), equipped: player.inventory.equipped, status: player.status };
   }
 
   private getTag(player: RoomPlayer): PlayerTag {

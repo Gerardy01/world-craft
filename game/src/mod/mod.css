@@ -1,9 +1,9 @@
-/* Next to the friends button. */
+/* Next to the chat button. */
 .mod-button {
   --size: 44px;
   position: fixed;
-  top: calc(12px + env(safe-area-inset-top));
-  left: calc(124px + env(safe-area-inset-left));
+  top: var(--hud-top);
+  left: calc(180px + env(safe-area-inset-left));
   color: #fff;
   font: bold 13px system-ui, sans-serif;
 }

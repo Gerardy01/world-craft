@@ -1,0 +1,57 @@
+/* Registered as lengths so that they can be animated. */
+@property --inventory-rise {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --chat-rise {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* On the body because other buttons are placed by these too. */
+body {
+  transition:
+    --inventory-rise 0.2s ease-out,
+    --chat-rise 0.2s ease-out;
+}
+
+body.panel-dragging {
+  transition: none;
+}
+
+.panel-handle {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.panel-handle::before {
+  content: '';
+  display: block;
+  width: 56px;
+  height: 5px;
+  margin: auto;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.7);
+  /* Stands out against whatever is behind it. */
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
+}
+
+/* All the way closed there is only the handle left, and the rest of the game is free to tap. */
+.put-away {
+  pointer-events: none;
+}
+
+.put-away .panel-handle {
+  width: 120px;
+  margin: 0 auto;
+  pointer-events: auto;
+}

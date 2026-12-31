@@ -1,7 +1,7 @@
 .connection-notice {
   position: fixed;
-  /* Below the round buttons in the corners. */
-  top: calc(68px + env(safe-area-inset-top));
+  /* Below the round buttons in the corners and the chat. */
+  top: var(--notice-top);
   left: 50%;
   transform: translateX(-50%);
   padding: 10px 16px;

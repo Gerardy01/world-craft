@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { TILE_SIZE } from './config';
-import type { PlayerInfo, PlayerPosition, PlayerTag } from './net/protocol';
+import type { PlayerInfo, PlayerPosition, PlayerStatus, PlayerTag } from './net/protocol';
 import { getPlayerBox } from './world/playerBox';
 import { overlapsTile, type TileArea } from './world/reach';
 import { Character } from './entities/Character';
@@ -44,7 +44,7 @@ export class RemotePlayers {
     this.container = scene.add.container();
   }
 
-  add({ id, x, y, facing, equipped, name, roleColor, owner, coAdmin }: PlayerInfo): void {
+  add({ id, x, y, facing, equipped, status, name, roleColor, owner, coAdmin }: PlayerInfo): void {
     this.remove(id);
     const centre = toSpriteCentre({ x, y });
     const character = new Character(this.scene, centre.x, centre.y);
@@ -52,6 +52,7 @@ export class RemotePlayers {
     const tag = { name, roleColor, owner, coAdmin };
     const label = new NameLabel(this.scene, tag, centre, () => this.onWrench(id));
     label.showWrench(this.wrenchShown);
+    label.showStatus(status);
     this.container.add(character);
     this.players.set(id, {
       tag,
@@ -115,6 +116,17 @@ export class RemotePlayers {
 
   setEquipped(id: number, equipped: number[]): void {
     this.players.get(id)?.character.setEquipped(equipped);
+  }
+
+  setStatus(id: number, status: PlayerStatus): void {
+    this.players.get(id)?.label.showStatus(status);
+  }
+
+  /** Shows a player saying something. */
+  say(id: number, message: string): void {
+    const player = this.players.get(id);
+    player?.label.say(message);
+    player?.character.talk(message);
   }
 
   /** Shows a player hitting or placing something. */

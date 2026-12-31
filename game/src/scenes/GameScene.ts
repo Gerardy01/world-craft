@@ -5,7 +5,8 @@ import type { TouchingPlayer } from '../blocks/behaviors';
 import type { Block } from '../blocks/Block';
 import { ALL_BLOCKS, getBlock } from '../blocks/blocks';
 import { CameraZoom } from '../CameraZoom';
-import type { PlayerTag, TileState, WorldAccess, WorldSnapshot } from '../net/protocol';
+import type { Chat } from '../chat/Chat';
+import type { PlayerStatus, PlayerTag, TileState, WorldAccess, WorldSnapshot } from '../net/protocol';
 import { standingIn } from '../world/playerBox';
 import {
   PLAYER_DIE_TIME,
@@ -77,6 +78,7 @@ export class GameScene extends Phaser.Scene {
   private background!: Background;
   private readonly connection: WorldConnection;
   private readonly snapshot: WorldSnapshot;
+  private readonly chat: Chat;
   private readonly onLeave: (goTo?: string) => void;
   private readonly world: World;
   private tiles!: WorldTiles;
@@ -84,6 +86,10 @@ export class GameScene extends Phaser.Scene {
   private nameLabel!: NameLabel;
   /** What `nameLabel` shows. */
   private tag: PlayerTag;
+  /** What shows beside the player, as the others were last told. */
+  private status: PlayerStatus = null;
+  /** Whether the chat last told that this player is here. */
+  private announced = false;
   private character!: Character;
   private readonly health = new Health(PLAYER_HIT_POINTS, PLAYER_RESTORE_TIME);
   private hurtAgainAt = 0;
@@ -133,13 +139,20 @@ export class GameScene extends Phaser.Scene {
   private touch?: TouchControls;
 
   /**
-   * `snapshot` is the world as it was when entering it through `connection`.
+   * `snapshot` is the world as it was when entering it through `connection`. `chat` goes on after the visit.
    * `onLeave` ends the visit, to go to another world if that is given.
    */
-  constructor(api: ApiClient, connection: WorldConnection, snapshot: WorldSnapshot, onLeave: (goTo?: string) => void) {
+  constructor(
+    api: ApiClient,
+    connection: WorldConnection,
+    snapshot: WorldSnapshot,
+    chat: Chat,
+    onLeave: (goTo?: string) => void,
+  ) {
     super('GameScene');
     this.connection = connection;
     this.snapshot = snapshot;
+    this.chat = chat;
     this.onLeave = onLeave;
     this.access = snapshot.access;
     this.tag = snapshot.you;
@@ -256,7 +269,7 @@ export class GameScene extends Phaser.Scene {
     this.connectionNotice = new ConnectionNotice();
     this.toast = new Toast();
     const fullscreenButton = new FullscreenButton();
-    const menu = new GameMenu({
+    const menu = new GameMenu(this.snapshot.world.name, {
       onRespawn: () => {
         if (this.online && !this.respawning) this.die();
       },
@@ -297,6 +310,8 @@ export class GameScene extends Phaser.Scene {
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.touch?.destroy());
     }
 
+    this.chat.enterWorld((text) => this.say(text));
+
     this.showSnapshot(this.snapshot);
     this.connection.listen(this.createEvents());
     void this.friends.refresh();
@@ -308,6 +323,7 @@ export class GameScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     if (this.online && !this.respawning) this.play(delta);
+    this.updateStatus();
     this.remotePlayers.update(delta);
     this.openingBlocks.update(this.playerArea, this.remotePlayers.getShownBoxes(), delta);
     const { worldView } = this.cameras.main;
@@ -365,6 +381,53 @@ export class GameScene extends Phaser.Scene {
     this.zoom.setLimited(!this.powers.has('zoomOut'));
     this.modMenu.update();
     if (!this.powers.has('addItem')) this.addItemDialog?.close();
+    // Also tells that they joined, on entering
+    this.announcePresence();
+  }
+
+  /** Sends something to everyone in the world, this player included. Returns whether that worked. */
+  private async say(text: string): Promise<boolean> {
+    if (this.powers.has('invisible')) {
+      this.toast.show("You can't chat while you are invisible.");
+      return false;
+    }
+    try {
+      const sent = await this.connection.chat(text);
+      if (!sent) this.toast.show('That was too fast. Wait a moment and try again.');
+      return sent;
+    } catch {
+      this.toast.show('No connection. Try again in a moment.');
+      return false;
+    }
+  }
+
+  /** Call when the visit is over, before the game stops. */
+  showDeparture(banned: boolean): void {
+    if (banned) this.chat.addNotice(this.tag, 'was banned from this world.');
+    this.announcePresence(false);
+  }
+
+  /** Tells the player in the chat what the others are told about them coming and going. */
+  private announcePresence(here = this.online && !this.powers.has('invisible')): void {
+    if (here === this.announced) return;
+    this.announced = here;
+    this.chat.addNotice(this.tag, here ? 'has joined the world.' : 'has left the world.');
+  }
+
+  /** Shows whether the player is writing a message, or in a menu or other window. */
+  private updateStatus(): void {
+    if (!this.online) return;
+    // Every window over the game is a dialog.
+    const away = document.querySelector('dialog[open]') !== null;
+    const status = away ? 'away' : this.chat.isTyping ? 'typing' : null;
+    if (status === this.status) return;
+    this.showOwnStatus(status);
+    this.connection.status(status);
+  }
+
+  private showOwnStatus(status: PlayerStatus): void {
+    this.status = status;
+    this.nameLabel.showStatus(status);
   }
 
   private openChangeName(): void {
@@ -777,13 +840,26 @@ export class GameScene extends Phaser.Scene {
         else if (access.role === 'owner') this.toast.show('This world is yours now!');
         else this.toast.show(`${access.owner} locked this world.`);
       },
+      chat: (id, text) => {
+        const isMine = id === this.playerId;
+        const tag = isMine ? this.tag : this.remotePlayers.getTag(id);
+        if (!tag) return;
+        this.chat.addMessage(tag, text);
+        if (isMine) {
+          this.nameLabel.say(text);
+          this.character.talk(text);
+        } else this.remotePlayers.say(id, text);
+      },
       inventory: (stacks) => this.inventory.update(stacks),
       powers: (powers) => this.powers.reset(powers),
       playerJoined: (player) => {
         this.remotePlayers.add(player);
+        this.chat.addNotice(player, 'has joined the world.');
         this.playerDialog?.updatePowers();
       },
       playerLeft: (id) => {
+        const tag = this.remotePlayers.getTag(id);
+        if (tag) this.chat.addNotice(tag, 'has left the world.');
         this.remotePlayers.remove(id);
         this.playerDialog?.updatePowers();
       },
@@ -818,9 +894,13 @@ export class GameScene extends Phaser.Scene {
         this.sounds.play('ban');
         const sprite = this.remotePlayers.getSprite(id);
         if (sprite) this.hitSmoke.puff(sprite.x, sprite.y, true);
-        this.toast.show(`${this.remotePlayers.getName(id)} was banned from this world.`);
+        const tag = this.remotePlayers.getTag(id);
+        if (!tag) return;
+        this.chat.addNotice(tag, 'was banned from this world.');
+        this.toast.show(`${tag.name} was banned from this world.`);
       },
       playerEquipped: (id, equipped) => this.remotePlayers.setEquipped(id, equipped),
+      playerStatus: (id, status) => this.remotePlayers.setStatus(id, status),
       playerHurt: (id, died) => {
         this.remotePlayers.hurt(id, died);
         const sprite = this.remotePlayers.getSprite(id);
@@ -864,6 +944,8 @@ export class GameScene extends Phaser.Scene {
     this.powers.reset(powers);
     this.playerId = you.id;
     this.showOwnTag(you);
+    // The server knows of none yet.
+    this.showOwnStatus(null);
     // Their numbers may be of others now.
     this.playerDialog?.close();
     this.remotePlayers.clear();
@@ -898,6 +980,7 @@ export class GameScene extends Phaser.Scene {
   private setOnline(online: boolean): void {
     this.online = online;
     this.connectionNotice.show(!online);
+    this.announcePresence();
     this.itemDialog?.close();
     this.tileInput.cancel();
     this.blockOverlay.hideReach();

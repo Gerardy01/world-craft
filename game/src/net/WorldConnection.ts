@@ -36,11 +36,13 @@ const FORWARDED = [
   'itemDropped',
   'itemPickedUp',
   'access',
+  'chat',
   'inventory',
   'powers',
   'playerJoined',
   'playerLeft',
   'playerEquipped',
+  'playerStatus',
   'playerHurt',
   'playerTag',
   'playerPulled',
@@ -153,9 +155,18 @@ export class WorldConnection {
     this.socket.emit('hurt', ...args);
   };
 
+  status: ClientEvents['status'] = (...args) => {
+    this.socket.emit('status', ...args);
+  };
+
   addItem: ClientEvents['addItem'] = (...args) => {
     this.socket.emit('addItem', ...args);
   };
+
+  /** Returns false if the server didn't pass it on. Throws an ApiError without a connection. */
+  chat(text: string): Promise<boolean> {
+    return this.ask((socket) => socket.emitWithAck('chat', text));
+  }
 
   /** Brings a player here. Like all below, this throws an ApiError if it can't be done. */
   async pull(playerId: number): Promise<void> {

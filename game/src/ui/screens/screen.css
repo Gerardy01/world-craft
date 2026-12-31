@@ -7,7 +7,7 @@
   align-items: center;
   /* Scrolls when a phone's keyboard leaves little room. */
   overflow-y: auto;
-  padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+  padding: calc(16px + max(env(safe-area-inset-top), var(--chat-height))) calc(16px + env(safe-area-inset-right))
     calc(48px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
   background:
     url('/background/ground.png') bottom / 32px repeat-x,

@@ -1,0 +1,153 @@
+/* On the body because what else is at the top of the screen makes room for the chat. */
+body {
+  --chat-handle: 24px;
+  --chat-height: 0px;
+  --chat-field: 0px;
+  /* Where the round buttons in the corners are, and messages below those. */
+  --hud-top: calc(12px + env(safe-area-inset-top));
+  --notice-top: max(calc(var(--hud-top) + 56px), calc(var(--chat-height) + 8px));
+}
+
+body.with-chat {
+  --chat-height: calc(
+    env(safe-area-inset-top) + var(--chat-small) + var(--chat-rise) + var(--chat-field) + var(--chat-handle)
+  );
+  --hud-top: calc(var(--chat-height) + 4px);
+}
+
+body.typing-chat {
+  --chat-field: 36px;
+}
+
+/* Next to the friends button. */
+.chat-button {
+  --size: 44px;
+  position: fixed;
+  top: var(--hud-top);
+  left: calc(124px + env(safe-area-inset-left));
+}
+
+.chat {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  max-width: 640px;
+  height: var(--chat-height);
+  margin: 0 auto;
+  padding: env(safe-area-inset-top) 8px 0;
+  overflow: hidden;
+  border-radius: 0 0 14px 14px;
+  background: rgb(16 24 38 / 0.6);
+  color: #fff;
+  font: 13px/18px system-ui, sans-serif;
+  transition: background-color 0.2s;
+}
+
+.chat.put-away {
+  background: transparent;
+}
+
+.chat.put-away .chat-log {
+  visibility: hidden;
+}
+
+/* Then there is only the field. */
+.chat.put-away .chat-form {
+  pointer-events: auto;
+}
+
+body.typing-chat .chat.put-away {
+  background: rgb(16 24 38 / 0.6);
+}
+
+/* Between the round buttons, where there is room for that */
+@media (min-width: 660px) {
+  body.with-chat {
+    --corner-buttons: 176px;
+    --hud-top: calc(12px + env(safe-area-inset-top));
+  }
+
+  /* One more */
+  body.with-chat:has(.mod-button:not([hidden])) {
+    --corner-buttons: 232px;
+  }
+
+  .chat {
+    max-width: min(
+      640px,
+      calc(100vw - 2 * var(--corner-buttons) - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right)))
+    );
+  }
+}
+
+/* Reversed, a browser starts at the bottom and stays there. */
+.chat-log {
+  display: flex;
+  flex: 0 1 100%;
+  flex-direction: column-reverse;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  touch-action: pan-y;
+}
+
+.chat-log > div {
+  padding: 4px 4px;
+}
+
+.chat-log p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 2px #000;
+}
+
+.chat-log .chat-notice {
+  color: #ffe08a;
+  font-style: italic;
+}
+
+.chat-form {
+  flex: none;
+  padding-top: 2px;
+}
+
+.chat-form[hidden] {
+  display: none;
+}
+
+.chat-form input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 2px solid rgb(255 255 255 / 0.5);
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.35);
+  color: inherit;
+  /* Below 16px, iPhones zoom in on the field. */
+  font: 16px system-ui, sans-serif;
+  /* The page turns selecting off, which on iPhones also stops typing. */
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.chat-form input::placeholder {
+  color: rgb(255 255 255 / 0.6);
+}
+
+.chat-form input:focus {
+  border-color: #ffd23f;
+  outline: none;
+}
+
+.chat-handle {
+  flex: none;
+  height: var(--chat-handle);
+}

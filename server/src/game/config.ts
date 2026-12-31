@@ -30,5 +30,8 @@ export const PLAYER_BOUNCE_SIDE_SPEED = 260;
 /** Width and height of an item floating in the world, in pixels. */
 export const DROPPED_ITEM_SIZE = 16;
 
+/** Longest message in the chat, in characters. */
+export const CHAT_MAX_LENGTH = 120;
+
 /** The most of one item a player can carry. Only the server needs to know. */
 export const MAX_ITEM_COUNT = 200;
