@@ -1,3 +1,4 @@
+import type { PlayerStats } from '@/game/items/stats';
 import type { DroppedItem } from '@/game/world/DroppedItems';
 
 // Everything that goes over the live connection. The game has the same in
@@ -50,12 +51,57 @@ export interface PlayerPosition {
   facing: 1 | -1;
 }
 
-export interface PlayerInfo extends PlayerPosition {
+/** What shows above a player. */
+export interface PlayerTag {
+  /** Maybe not their own, see `changeName`. So others can have the same: only the id says who someone is. */
   name: string;
-  /** Ids of the items they have equipped. */
-  equipped: number[];
+  /** Color of the name of someone with a role, like '#4b0082'. Null for most players. */
+  roleColor: string | null;
+  /** Whether the world is theirs. Not for someone under another name. */
+  owner: boolean;
   /** Whether they may do nearly all that the owner of this world can. */
   coAdmin: boolean;
+}
+
+export interface PlayerInfo extends PlayerPosition, PlayerTag {
+  /** Ids of the items they have equipped. */
+  equipped: number[];
+}
+
+/** What a role can allow. The server has the details of each in config/permissions.json. */
+export type Permission =
+  | 'addItem'
+  | 'changeName'
+  | 'moveAnywhere'
+  | 'invisible'
+  | 'buildAnywhere'
+  | 'reachAnywhere'
+  | 'zoomOut'
+  | 'oneHit';
+
+export interface PermissionData {
+  name: string;
+  description: string;
+  /** Whether the player switches it on and off. */
+  toggle: boolean;
+  /** Added to the player's stats while it is on. */
+  bonus?: Partial<PlayerStats>;
+}
+
+/** Something this player may do because of their role. */
+export interface Power extends PermissionData {
+  key: Permission;
+  active: boolean;
+  /** For `changeName`: the name they go by now, or null for their own. */
+  alias?: string | null;
+}
+
+/** For what moderators can do outside of worlds: over HTTP, not the live connection. */
+export interface ModTools {
+  /** Empty for most players. */
+  powers: Power[];
+  /** Empty without any powers. */
+  inventory: ItemStack[];
 }
 
 /** Who a world belongs to, and what that means for this player. */
@@ -76,8 +122,8 @@ export interface WorldSnapshot {
   players: PlayerInfo[];
   inventory: ItemStack[];
   access: WorldAccess;
-  /** Whether this player may use the dev tool. */
-  devTool: boolean;
+  /** Empty for most players. */
+  powers: Power[];
 }
 
 /** `banTimeLeft` is in ms, for a player who is banned from the world. */
@@ -128,23 +174,29 @@ export interface ClientEvents {
   trash(itemId: number, count: number): void;
   /** The player got hurt, or died of it. Only for the others to see. */
   hurt(died: boolean): void;
-  /** The dev tool: gives one of DEV_ITEMS. The answer is an `inventory`. */
-  devGive(itemId: number): void;
+  /** Gives one of MOD_ITEMS. This and the next one are only for those with the permission. The answer is an `inventory`. */
+  addItem(itemId: number): void;
+  /** Switches a power on or off. The answer is whether that was possible. */
+  setPower(key: Permission, active: boolean, done: (ok: boolean) => void): void;
+  /** Shows the player to others under another name, or with null, their own. The answer is whether that was possible. */
+  setAlias(alias: string | null, done: (ok: boolean) => void): void;
   /**
    * Brings a player to where this one is. This and the next ones are only for the owner of the
    * world and co-admins, and never do anything to the owner. The answer is whether it was
    * possible: that player may have just left.
    */
-  pull(name: string, done: (ok: boolean) => void): void;
+  pull(playerId: number, done: (ok: boolean) => void): void;
   /** Sends a player back to the main door. */
-  kill(name: string, done: (ok: boolean) => void): void;
+  kill(playerId: number, done: (ok: boolean) => void): void;
   /** Puts a player out for an hour. */
-  ban(name: string, done: (ok: boolean) => void): void;
+  ban(playerId: number, done: (ok: boolean) => void): void;
   /** Locks or unlocks a block, see BlockLock. */
   lockBlock(x: number, y: number, locked: boolean, done: (ok: boolean) => void): void;
-  /** This and the ones below are only for the owner. Makes a player who is here a co-admin, or anyone no longer one. */
-  setCoAdmin(name: string, coAdmin: boolean, done: (ok: boolean) => void): void;
-  /** Others get empty lists. */
+  /** This and the ones below are only for the owner. Makes a player who is here a co-admin, or no longer one. */
+  setCoAdmin(playerId: number, coAdmin: boolean, done: (ok: boolean) => void): void;
+  /** Same for someone who may not be here, by their own name. */
+  removeCoAdmin(name: string, done: (ok: boolean) => void): void;
+  /** Others get empty lists. The names are players' own. */
   getMembers(done: (members: WorldMembers) => void): void;
   /** Lets a banned player enter again. The answer is as for `getMembers`. */
   unban(name: string, done: (members: WorldMembers) => void): void;
@@ -166,11 +218,14 @@ export interface ServerEvents {
   access(access: WorldAccess): void;
   /** The player's own items. */
   inventory(stacks: ItemStack[]): void;
+  /** All of the player's powers, after one changed other than by `setPower`. */
+  powers(powers: Power[]): void;
   playerJoined(player: PlayerInfo): void;
   playerLeft(playerId: number): void;
   playerEquipped(playerId: number, equipped: number[]): void;
   playerHurt(playerId: number, died: boolean): void;
-  playerCoAdmin(playerId: number, coAdmin: boolean): void;
+  /** Of any player, also this one. */
+  playerTag(playerId: number, tag: PlayerTag): void;
   /** `by` is the name of who brought this player to them. The position is as in PlayerPosition. */
   playerPulled(playerId: number, by: string, x: number, y: number): void;
   /** The player has to die. `by` is the name of who did that. */

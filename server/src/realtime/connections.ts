@@ -1,11 +1,13 @@
 import type { Server as HttpServer } from 'http';
 import { type ExtendedError, Server } from 'socket.io';
+import { isPermission } from '@/config/permissions';
 import { type ClientEvents, type JoinResult, type ServerEvents, SOCKET_PATH } from '@/game/protocol';
 import type { AccessTokenBody } from '@/interfaces/IAuth';
 import { jwtProvider } from '@/provider';
 import { TokenBucket } from '@/realtime/limits';
 import type { PlayerSocket } from '@/realtime/WorldRoom';
 import type { Visit, WorldServer } from '@/realtime/WorldServer';
+import { UsernameSchema } from '@/schema/account.schema';
 import { WorldNameSchema } from '@/schema/world.schema';
 
 type LiveServer = Server<ClientEvents, ServerEvents>;
@@ -116,14 +118,25 @@ function handlePlayer(
     if (typeof died === 'boolean') visit?.room.hurt(visit.player, died);
   });
 
-  socket.on('devGive', (itemId) => visit?.room.devGive(visit.player, itemId));
+  socket.on('addItem', (itemId) => visit?.room.addItem(visit.player, itemId));
 
-  socket.on('pull', (name, done) => {
-    if (visit && typeof done === 'function') done(visit.room.pull(visit.player, name));
+  socket.on('setPower', (key, active, done) => {
+    if (!visit || typeof active !== 'boolean' || typeof done !== 'function') return;
+    done(isPermission(key) && worldServer.setPower(visit, key, active));
   });
 
-  socket.on('kill', (name, done) => {
-    if (visit && typeof done === 'function') done(visit.room.kill(visit.player, name));
+  socket.on('setAlias', (alias, done) => {
+    if (!visit || typeof done !== 'function') return;
+    const name = UsernameSchema.nullable().safeParse(alias);
+    done(name.success && visit.room.setAlias(visit.player, name.data));
+  });
+
+  socket.on('pull', (playerId, done) => {
+    if (visit && typeof done === 'function') done(visit.room.pull(visit.player, playerId));
+  });
+
+  socket.on('kill', (playerId, done) => {
+    if (visit && typeof done === 'function') done(visit.room.kill(visit.player, playerId));
   });
 
   socket.on('lockBlock', (x, y, locked, done) => {
@@ -131,13 +144,17 @@ function handlePlayer(
     if (typeof locked === 'boolean' && typeof done === 'function') done(visit.room.lockBlock(visit.player, x, y, locked));
   });
 
-  socket.on('ban', (name, done) => {
-    if (visit && typeof done === 'function') done(worldServer.ban(visit, name));
+  socket.on('ban', (playerId, done) => {
+    if (visit && typeof done === 'function') done(worldServer.ban(visit, playerId));
   });
 
-  socket.on('setCoAdmin', (name, coAdmin, done) => {
+  socket.on('setCoAdmin', (playerId, coAdmin, done) => {
     if (!visit || typeof coAdmin !== 'boolean' || typeof done !== 'function') return;
-    done(visit.room.setCoAdmin(visit.player, name, coAdmin));
+    done(visit.room.setCoAdmin(visit.player, playerId, coAdmin));
+  });
+
+  socket.on('removeCoAdmin', (name, done) => {
+    if (visit && typeof done === 'function') done(visit.room.removeCoAdmin(visit.player, name));
   });
 
   socket.on('getMembers', (done) => {

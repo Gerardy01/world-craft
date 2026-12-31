@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { TILE_SIZE } from './config';
-import type { PlayerInfo, PlayerPosition } from './net/protocol';
+import type { PlayerInfo, PlayerPosition, PlayerTag } from './net/protocol';
 import { getPlayerBox } from './world/playerBox';
 import { overlapsTile, type TileArea } from './world/reach';
 import { Character } from './entities/Character';
@@ -20,9 +20,7 @@ const GROUND_SPEED = 20;
 const JUMP_DISTANCE = 4 * TILE_SIZE;
 
 interface RemotePlayer {
-  name: string;
-  /** Of this world. */
-  coAdmin: boolean;
+  tag: PlayerTag;
   character: Character;
   facing: 1 | -1;
   label: NameLabel;
@@ -36,31 +34,27 @@ export class RemotePlayers {
   private readonly container: Phaser.GameObjects.Container;
   /** By player id. */
   private readonly players = new Map<number, RemotePlayer>();
-  /** Name of who locked the world, if anyone did. */
-  private owner: string | null = null;
   private wrenchShown = false;
-  private readonly onWrench: (name: string) => void;
+  private readonly onWrench: (id: number) => void;
 
   /** `onWrench` is for pressing the wrench beside someone's name. */
-  constructor(scene: Phaser.Scene, onWrench: (name: string) => void) {
+  constructor(scene: Phaser.Scene, onWrench: (id: number) => void) {
     this.scene = scene;
     this.onWrench = onWrench;
     this.container = scene.add.container();
   }
 
-  add({ id, name, x, y, facing, equipped, coAdmin }: PlayerInfo): void {
+  add({ id, x, y, facing, equipped, name, roleColor, owner, coAdmin }: PlayerInfo): void {
     this.remove(id);
     const centre = toSpriteCentre({ x, y });
     const character = new Character(this.scene, centre.x, centre.y);
     character.setEquipped(equipped);
-    const label = new NameLabel(this.scene, name, centre, () => this.onWrench(name));
-    label.showOwner(this.owner);
-    label.showCoAdmin(coAdmin);
+    const tag = { name, roleColor, owner, coAdmin };
+    const label = new NameLabel(this.scene, tag, centre, () => this.onWrench(id));
     label.showWrench(this.wrenchShown);
     this.container.add(character);
     this.players.set(id, {
-      name,
-      coAdmin,
+      tag,
       character,
       facing,
       label,
@@ -74,31 +68,26 @@ export class RemotePlayers {
     for (const { label } of this.players.values()) label.showWrench(shown);
   }
 
-  setOwner(owner: string | null): void {
-    this.owner = owner;
-    for (const player of this.players.values()) {
-      player.label.showOwner(owner);
-      // They were the co-admins of someone.
-      if (owner !== null) continue;
-      player.coAdmin = false;
-      player.label.showCoAdmin(false);
-    }
-  }
-
-  setCoAdmin(id: number, coAdmin: boolean): void {
+  /** What shows above a player is different now. */
+  setTag(id: number, tag: PlayerTag): void {
     const player = this.players.get(id);
     if (!player) return;
-    player.coAdmin = coAdmin;
-    player.label.showCoAdmin(coAdmin);
+    player.tag = tag;
+    player.label.showTag(tag);
   }
 
-  /** Undefined if there is no player here with this name. */
-  isCoAdmin(name: string): boolean | undefined {
-    return [...this.players.values()].find((player) => player.name === name)?.coAdmin;
+  /** Call when the world has no owner any more, and with that no co-admins. */
+  removeOwner(): void {
+    for (const [id, { tag }] of this.players) this.setTag(id, { ...tag, owner: false, coAdmin: false });
+  }
+
+  /** Undefined if this player is no longer here. */
+  getTag(id: number): PlayerTag | undefined {
+    return this.players.get(id)?.tag;
   }
 
   getName(id: number): string | undefined {
-    return this.players.get(id)?.name;
+    return this.players.get(id)?.tag.name;
   }
 
   remove(id: number): void {

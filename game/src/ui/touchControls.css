@@ -7,7 +7,18 @@
   /* Just above the inventory, moving along when that is pulled up. */
   bottom: calc(12px + var(--inventory-height));
   display: flex;
+  align-items: flex-end;
   gap: 16px;
+}
+
+.touch-up-down {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.touch-button[hidden] {
+  display: none;
 }
 
 .touch-left {

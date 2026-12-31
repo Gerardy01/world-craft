@@ -22,6 +22,12 @@ export class Unauthorized extends AppError {
   }
 }
 
+export class Forbidden extends AppError {
+  constructor(message: string, code: string) {
+    super(403, message, code);
+  }
+}
+
 export class DataNotFound extends AppError {
   constructor(message: string, code: string) {
     super(404, message, code);

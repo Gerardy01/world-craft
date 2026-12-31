@@ -7,12 +7,13 @@ const STEP = 1.25;
 
 /**
  * Camera zoom by pinch, mouse wheel or the + / - keys. Zooming out stops at the
- * maximum view from the config, and never shows space outside the world.
+ * maximum view from the config, unless that is lifted, and never shows space outside the world.
  */
 export class CameraZoom {
   private readonly camera: Phaser.Cameras.Scene2D.Camera;
   private readonly worldWidth: number;
   private readonly worldHeight: number;
+  private limited = true;
   private readonly scale: Phaser.Scale.ScaleManager;
   /** Fingers on the game itself; ones on the on-screen buttons never get here. */
   private readonly fingers = new Map<number, { x: number; y: number }>();
@@ -59,6 +60,12 @@ export class CameraZoom {
     );
   }
 
+  /** Whether the maximum view from the config counts. */
+  setLimited(limited: boolean): void {
+    this.limited = limited;
+    this.refresh();
+  }
+
   destroy(): void {
     this.listeners.abort();
     this.scale.off('resize', this.refresh, this);
@@ -66,12 +73,11 @@ export class CameraZoom {
 
   private set(zoom: number): void {
     const { width, height } = this.scale;
-    const min = Math.max(
+    const limit = Math.max(
       Math.max(width, height) / (MAX_VIEW_TILES_LONG * TILE_SIZE),
       Math.min(width, height) / (MAX_VIEW_TILES_SHORT * TILE_SIZE),
-      width / this.worldWidth,
-      height / this.worldHeight,
     );
+    const min = Math.max(this.limited ? limit : 0, width / this.worldWidth, height / this.worldHeight);
     this.camera.setZoom(clamp(zoom, min, Math.max(min, MAX_ZOOM)));
   }
 

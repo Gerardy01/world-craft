@@ -51,4 +51,8 @@ export const EQUIPMENT_DATA = {
   wings: { id: 1019, name: 'wings', slot: 'back', bonus: { airJumps: 1 } },
   angelWings: { id: 1020, name: 'angel wings', slot: 'back', bonus: { airJumps: 1 } },
   cape: { id: 1021, name: 'cape', slot: 'back', bonus: { airJumps: 1 } },
+  paladinHelmet: { id: 1022, name: 'paladin helmet', slot: 'hat', bonus: {} },
+  paladinArmor: { id: 1023, name: 'paladin armor', slot: 'clothes', bonus: {} },
+  paladinGreaves: { id: 1024, name: 'paladin greaves', slot: 'pants', bonus: {} },
+  paladinBoots: { id: 1025, name: 'paladin boots', slot: 'shoes', bonus: {} },
 } satisfies Record<string, EquipmentData>;

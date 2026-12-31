@@ -11,7 +11,9 @@ export const NewPasswordSchema = z
 
 export const CreateAccountSchema = z.object({ email: EmailSchema, password: NewPasswordSchema });
 
-export const UpdateUsernameSchema = z.object({
-  // Never looks like an email, because players can sign in with either
-  username: z.string().regex(/^[A-Za-z0-9_]{3,20}$/, 'Username must be 3 to 20 letters, numbers or underscores'),
-});
+/** Never looks like an email, because players can sign in with either */
+export const UsernameSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_]{3,20}$/, 'Username must be 3 to 20 letters, numbers or underscores');
+
+export const UpdateUsernameSchema = z.object({ username: UsernameSchema });

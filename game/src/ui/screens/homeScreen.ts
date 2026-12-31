@@ -21,7 +21,9 @@ export function showHome(
 ): Promise<HomeResult> {
   return new Promise((resolve) => {
     const screen = new Screen(`Hi, ${account.username}!`);
+    const closeModTools = addModTools(api);
     const finish = (result: HomeResult) => {
+      closeModTools();
       screen.close();
       resolve(result);
     };
@@ -58,6 +60,24 @@ export function showHome(
     });
     screen.showError(notice);
   });
+}
+
+/** For players with a role, once it is known that they have one. Returns what takes them away again. */
+function addModTools(api: ApiClient): () => void {
+  let closed = false;
+  let tools: { destroy(): void } | undefined;
+  const add = async () => {
+    const answer = await api.getModTools();
+    if (closed || answer.powers.length === 0) return;
+    // Only a few players need this
+    const { HomeModTools } = await import('../../mod/HomeModTools');
+    if (!closed) tools = new HomeModTools(api, answer);
+  };
+  add().catch((error: unknown) => console.warn('Could not get the mod tools', error));
+  return () => {
+    closed = true;
+    tools?.destroy();
+  };
 }
 
 /** Uppercase letters and numbers only, like the server saves them. Keeps the cursor in place. */

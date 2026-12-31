@@ -7,6 +7,8 @@ class Account extends Model {
   declare public username: string | null;
   declare public email: string;
   declare public password: string;
+  /** Null for normal players */
+  declare public role_id: number | null;
   declare public readonly created_at: Date;
   declare public readonly updated_at: Date;
 }
@@ -17,6 +19,7 @@ Account.init(
     username: { type: DataTypes.STRING(20), allowNull: true },
     email: { type: DataTypes.STRING(255), allowNull: false },
     password: { type: DataTypes.STRING(255), allowNull: false },
+    role_id: { type: DataTypes.INTEGER, allowNull: true },
   },
   { sequelize, modelName: 'Account', tableName: 'accounts' }
 );

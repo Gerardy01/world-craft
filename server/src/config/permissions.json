@@ -1,0 +1,43 @@
+{
+  "addItem": {
+    "name": "Add item",
+    "description": "Get any item",
+    "toggle": false
+  },
+  "changeName": {
+    "name": "Change name",
+    "description": "Look like someone else, without your role showing",
+    "toggle": false
+  },
+  "moveAnywhere": {
+    "name": "Move anywhere",
+    "description": "Fly, also through blocks",
+    "toggle": true
+  },
+  "invisible": {
+    "name": "Invisible",
+    "description": "Nobody else can see you",
+    "toggle": true
+  },
+  "buildAnywhere": {
+    "name": "Build and hit",
+    "description": "In every world, whoever owns it",
+    "toggle": true
+  },
+  "reachAnywhere": {
+    "name": "Hit and place anywhere",
+    "description": "At any distance",
+    "toggle": true
+  },
+  "zoomOut": {
+    "name": "Max zoom out",
+    "description": "See much more of the world",
+    "toggle": true
+  },
+  "oneHit": {
+    "name": "1 hit",
+    "description": "Break any block at once",
+    "toggle": true,
+    "bonus": { "hitPower": 999 }
+  }
+}

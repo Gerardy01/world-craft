@@ -1,12 +1,12 @@
 import type Phaser from 'phaser';
-import { TILE_SIZE } from './config';
+import { MAX_VIEW_TILES_LONG, TILE_SIZE } from './config';
 
 interface Layer {
   /** How much of the camera's movement the layer makes: 0 is none, 1 is as much as the blocks. */
   follow: number;
   /** How fast it moves by itself, in pixels per second. */
   drift: number;
-  /** The layer repeats after this many pixels. Has to be wider than the widest view. */
+  /** The layer repeats after this many pixels. Has to be wider than the widest normal view. */
   width: number;
   /** `x` is in pixels, `height` is how far the bottom is above the ground, in tiles. */
   images: { image: string; x: number; height: number }[];
@@ -90,7 +90,9 @@ export class Background {
     for (const image of this.images.flat()) image.setVisible(visible);
     if (!visible) return;
 
-    const { width, height, scrollX, scrollY } = this.camera;
+    const { width, height, scrollX, scrollY, zoom } = this.camera;
+    // Zoomed out further than normal, the layers wouldn't fill the view: then they grow along
+    const scale = Math.max(width / zoom / (MAX_VIEW_TILES_LONG * TILE_SIZE), 1);
     const [centerX, centerY] = [width / 2, height / 2];
 
     LAYERS.forEach((layer, i) => {
@@ -101,7 +103,7 @@ export class Background {
         // leaves the layer on one side comes back on the other.
         const x = wrap(item.x - moved, layer.width) - layer.width / 2;
         const y = cameraHeight * layer.follow - item.height * TILE_SIZE;
-        this.images[i][j].setPosition(centerX + x, centerY + y);
+        this.images[i][j].setPosition(centerX + x * scale, centerY + y * scale).setScale(scale);
       });
     });
   }

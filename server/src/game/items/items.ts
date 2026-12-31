@@ -16,10 +16,16 @@ export function getEquipment(itemId: number): EquipmentData | undefined {
 
 /** The stats of a player with these items equipped. */
 export function getStats(equipped: readonly number[]): PlayerStats {
-  const stats = { ...BASE_STATS };
-  for (const itemId of equipped) {
-    const { bonus = {} } = getEquipment(itemId) ?? {};
-    for (const [name, amount] of Object.entries(bonus)) stats[name as keyof PlayerStats] += amount;
+  return addBonuses(
+    BASE_STATS,
+    equipped.map((itemId) => getEquipment(itemId)?.bonus ?? {}),
+  );
+}
+
+export function addBonuses(stats: PlayerStats, bonuses: readonly Partial<PlayerStats>[]): PlayerStats {
+  const total = { ...stats };
+  for (const bonus of bonuses) {
+    for (const [name, amount] of Object.entries(bonus)) total[name as keyof PlayerStats] += amount;
   }
-  return stats;
+  return total;
 }

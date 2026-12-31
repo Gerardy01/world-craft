@@ -1,11 +1,13 @@
 import type { Socket } from 'socket.io';
 import { getBlock } from '@/game/blocks/blocks';
 import { TILE_SIZE } from '@/game/config';
-import { DEV_ITEMS } from '@/game/items/devItems';
+import { addBonuses } from '@/game/items/items';
 import type {
   ClientEvents,
+  Permission,
   PlayerInfo,
   PlayerPosition,
+  PlayerTag,
   ServerEvents,
   TileState,
   WorldData,
@@ -19,8 +21,9 @@ import { getPlayerBox, standingIn } from '@/game/world/playerBox';
 import { getReach, isInArea, overlapsTile } from '@/game/world/reach';
 import { World } from '@/game/world/World';
 import { MovementLimit, TokenBucket } from '@/realtime/limits';
-import { type Ban, getAccess, getActiveBans, NO_OWNER, type WorldOwnership } from '@/realtime/WorldOwnership';
+import { type Ban, getAccess, getActiveBans, type Member, NO_OWNER, type WorldOwnership } from '@/realtime/WorldOwnership';
 import type { PlayerInventory } from '@/realtime/PlayerInventory';
+import { addModItem, type PlayerPowers } from '@/realtime/PlayerPowers';
 
 export type PlayerSocket = Socket<ClientEvents, ServerEvents>;
 
@@ -33,15 +36,19 @@ const DROP_SPREAD = 8;
 
 /** A player in a world */
 export interface RoomPlayer extends PlayerPosition {
+  /** Their own, which others may not get to see: use `getShownName` for them */
   name: string;
   accountId: string;
   socket: PlayerSocket;
   inventory: PlayerInventory;
+  powers: PlayerPowers;
+  /** See PlayerTag */
+  roleColor: string | null;
   movement: MovementLimit;
   /** A bit over how fast the game itself does these */
   hits: TokenBucket;
   places: TokenBucket;
-  /** For equipping, dropping, trashing, getting hurt, the dev tool, and using the wrench */
+  /** For equipping, dropping, trashing, getting hurt, using the wrench, and what a role allows */
   changes: TokenBucket;
 }
 
@@ -86,10 +93,19 @@ export class WorldRoom {
     return { name, width, height, spawn, ...this.world.getLayers(), droppedItems: [...this.items.all] };
   }
 
-  join(accountId: string, name: string, socket: PlayerSocket, inventory: PlayerInventory): RoomPlayer {
+  join(
+    accountId: string,
+    name: string,
+    socket: PlayerSocket,
+    inventory: PlayerInventory,
+    powers: PlayerPowers,
+    roleColor: string | null
+  ): RoomPlayer {
     const seen = this.lastSeen.get(accountId);
     this.lastSeen.delete(accountId);
-    const position = seen && Date.now() - seen.at < RESUME_TIME ? { x: seen.x, y: seen.y } : this.spawnPoint;
+    const mayResume =
+      seen && Date.now() - seen.at < RESUME_TIME && (powers.has('moveAnywhere') || !this.isInSolid(seen));
+    const position = mayResume ? { x: seen.x, y: seen.y } : this.spawnPoint;
     const player: RoomPlayer = {
       id: this.nextPlayerId++,
       name,
@@ -98,12 +114,14 @@ export class WorldRoom {
       accountId,
       socket,
       inventory,
+      powers,
+      roleColor,
       movement: new MovementLimit(),
       hits: new TokenBucket(12, 12),
       places: new TokenBucket(15, 15),
       changes: new TokenBucket(10, 20),
     };
-    this.broadcast((other) => other.emit('playerJoined', this.toInfo(player)));
+    this.broadcastAbout(player, (other) => other.emit('playerJoined', this.toInfo(player)));
     this.players.set(player.id, player);
     return player;
   }
@@ -114,10 +132,12 @@ export class WorldRoom {
       world: this.getData(),
       damaged: this.world.damagedTiles().map(({ x, y }) => this.world.getTile(x, y)),
       you: this.toInfo(player),
-      players: [...this.players.values()].filter((other) => other !== player).map((other) => this.toInfo(other)),
+      players: [...this.players.values()]
+        .filter((other) => other !== player && !isHidden(other))
+        .map((other) => this.toInfo(other)),
       inventory: player.inventory.stacks,
       access: getAccess(this.owners, player.accountId),
-      devTool: mayUseDevTool(player),
+      powers: player.powers.list,
     };
   }
 
@@ -129,7 +149,7 @@ export class WorldRoom {
       if (Date.now() - at >= RESUME_TIME) this.lastSeen.delete(accountId);
     }
     if (mayResume) this.lastSeen.set(player.accountId, { x: player.x, y: player.y, at: Date.now() });
-    this.broadcast((other) => other.emit('playerLeft', player.id));
+    this.broadcastAbout(player, (other) => other.emit('playerLeft', player.id));
   }
 
   move(player: RoomPlayer, x: number, y: number, facing: 1 | -1): void {
@@ -140,7 +160,7 @@ export class WorldRoom {
     player.x = x;
     player.y = y;
     player.facing = facing;
-    this.moved.add(player);
+    if (!isHidden(player)) this.moved.add(player);
     this.pickUpItems(player);
   }
 
@@ -152,14 +172,19 @@ export class WorldRoom {
 
     const block = this.world.getHitTarget(x, y);
     // Whoever is there takes the hit, rather than the wall behind them
-    const shoved = block?.solid ? [] : this.playersAt(x, y).filter((other) => other !== player);
-    if (!block || shoved.length > 0 || !mayHit(getAccess(this.owners, player.accountId), block)) {
+    const shoved = block?.solid ? [] : this.playersInTheWay(player, x, y).filter((other) => other !== player);
+    const access = getAccess(this.owners, player.accountId);
+    if (!block || shoved.length > 0 || !mayHit(access, block, player.powers.has('buildAnywhere'))) {
       const shovedIds = shoved.map(({ id }) => id);
-      this.broadcast((other) => other.emit('playerSwung', player.id, x, y, player.facing, shovedIds), player);
+      const send = (other: PlayerSocket) => other.emit('playerSwung', player.id, x, y, player.facing, shovedIds);
+      // Hitting the air gives away someone hidden, but whoever is shoved has to know
+      if (shoved.length > 0) this.broadcast(send, player);
+      else this.broadcastAbout(player, send);
       return this.world.getTile(x, y);
     }
 
-    const result = this.world.hit(x, y, player.inventory.stats.hitPower, now);
+    const { hitPower } = addBonuses(player.inventory.stats, player.powers.bonuses);
+    const result = this.world.hit(x, y, hitPower, now);
     const tile = this.world.getTile(x, y);
     this.broadcast((other) => other.emit('tile', tile, true, player.id), player);
     if (result === 'broken') {
@@ -189,7 +214,7 @@ export class WorldRoom {
 
   equip(player: RoomPlayer, itemId: number, equipped: boolean): void {
     if (player.changes.take() && player.inventory.setEquipped(itemId, equipped)) {
-      this.broadcast((other) => other.emit('playerEquipped', player.id, player.inventory.equipped), player);
+      this.broadcastAbout(player, (other) => other.emit('playerEquipped', player.id, player.inventory.equipped));
     }
     player.socket.emit('inventory', player.inventory.stacks);
   }
@@ -210,17 +235,33 @@ export class WorldRoom {
 
   /** Health is up to the game for now, so this only tells the others */
   hurt(player: RoomPlayer, died: boolean): void {
-    if (player.changes.take()) this.broadcast((other) => other.emit('playerHurt', player.id, died), player);
+    if (player.changes.take()) this.broadcastAbout(player, (other) => other.emit('playerHurt', player.id, died));
   }
 
-  devGive(player: RoomPlayer, itemId: number): void {
-    const item = DEV_ITEMS.find((other) => other.itemId === itemId);
-    if (item && mayUseDevTool(player) && player.changes.take()) this.give(player, itemId, item.count);
+  addItem(player: RoomPlayer, itemId: number): void {
+    if (!player.changes.take() || !addModItem(player.powers, player.inventory, itemId)) return;
+    player.socket.emit('inventory', player.inventory.stacks);
   }
 
   /** Returns false if this player can't do that */
-  pull(player: RoomPlayer, name: string): boolean {
-    const target = this.findOther(player, name);
+  setPower(player: RoomPlayer, key: Permission, active: boolean): boolean {
+    const wasHidden = isHidden(player);
+    if (!player.changes.take() || !player.powers.set(key, active)) return false;
+    if (isHidden(player) === wasHidden) return true;
+    // To the others it is as if they leave, or enter
+    this.moved.delete(player);
+    if (wasHidden) {
+      this.broadcastAbout(player, (other) => other.emit('playerJoined', this.toInfo(player)));
+      this.pickUpItems(player);
+    } else {
+      this.broadcast((other) => other.emit('playerLeft', player.id), player);
+    }
+    return true;
+  }
+
+  /** Returns false if this player can't do that */
+  pull(player: RoomPlayer, playerId: number): boolean {
+    const target = this.findOther(player, playerId);
     if (!target || !this.mayCommand(player, target)) return false;
     const { x, y } = player;
     target.x = x;
@@ -228,16 +269,16 @@ export class WorldRoom {
     // They didn't get here by moving
     target.movement = new MovementLimit();
     this.moved.add(target);
-    this.broadcast((other) => other.emit('playerPulled', target.id, player.name, x, y));
+    this.broadcast((other) => other.emit('playerPulled', target.id, getShownName(player), x, y));
     this.pickUpItems(target);
     return true;
   }
 
   /** Like `pull`. Health is up to the game, so that is what lets them die. */
-  kill(player: RoomPlayer, name: string): boolean {
-    const target = this.findOther(player, name);
+  kill(player: RoomPlayer, playerId: number): boolean {
+    const target = this.findOther(player, playerId);
     if (!target || !this.mayCommand(player, target)) return false;
-    target.socket.emit('killed', player.name);
+    target.socket.emit('killed', getShownName(player));
     return true;
   }
 
@@ -259,8 +300,8 @@ export class WorldRoom {
   }
 
   /** Returns who is banned now, and has to be put out. Undefined if this player can't ban them. */
-  ban(player: RoomPlayer, name: string): RoomPlayer | undefined {
-    const target = this.findOther(player, name);
+  ban(player: RoomPlayer, playerId: number): RoomPlayer | undefined {
+    const target = this.findOther(player, playerId);
     if (!target || !this.mayCommand(player, target)) return undefined;
     const { id, name: bannedName, accountId } = target;
     this.owners = {
@@ -292,25 +333,42 @@ export class WorldRoom {
   }
 
   /** Returns false if this player can't do that */
-  setCoAdmin(player: RoomPlayer, name: string, coAdmin: boolean): boolean {
-    const target = this.findOther(player, name);
-    // They only have to be here to become one
-    const accountId = target?.accountId ?? this.owners.coAdmins.find((member) => member.name === name)?.id;
-    if (!accountId || (coAdmin && !target)) return false;
-    if (!this.isOwner(player) || !player.changes.take()) return false;
+  setCoAdmin(player: RoomPlayer, playerId: number, coAdmin: boolean): boolean {
+    const target = this.findOther(player, playerId);
+    if (!target) return false;
+    return this.changeCoAdmin(player, { id: target.accountId, name: target.name }, coAdmin);
+  }
 
-    const others = this.owners.coAdmins.filter((member) => member.id !== accountId);
-    this.owners = { ...this.owners, coAdmins: coAdmin ? [...others, { id: accountId, name }] : others };
+  /** Same for someone who may not be here, by their own name */
+  removeCoAdmin(player: RoomPlayer, name: string): boolean {
+    const member = this.owners.coAdmins.find((other) => other.name === name);
+    return member !== undefined && this.changeCoAdmin(player, member, false);
+  }
+
+  private changeCoAdmin(player: RoomPlayer, member: Member, coAdmin: boolean): boolean {
+    if (!this.isOwner(player) || !player.changes.take()) return false;
+    const others = this.owners.coAdmins.filter(({ id }) => id !== member.id);
+    this.owners = { ...this.owners, coAdmins: coAdmin ? [...others, member] : others };
     this.dirty = true;
+    const target = this.findByAccount(member.id);
     if (target) {
-      this.broadcast((other) => other.emit('playerCoAdmin', target.id, coAdmin));
-      target.socket.emit('access', getAccess(this.owners, accountId));
+      target.socket.emit('access', getAccess(this.owners, member.id));
+      this.sendTag(target);
     }
     return true;
   }
 
-  /** Gives a player the items they are touching, as far as they can carry more */
+  /** Shows a player under another name, or with null, their own. Returns false if they can't do that. */
+  setAlias(player: RoomPlayer, alias: string | null): boolean {
+    if (!player.changes.take() || !player.powers.setAlias(alias)) return false;
+    player.socket.emit('powers', player.powers.list);
+    this.sendTag(player);
+    return true;
+  }
+
+  /** Gives a player the items they are touching, as far as they can carry more. Not to someone hidden: the others would see them go. */
   pickUpItems(player: RoomPlayer): void {
+    if (isHidden(player)) return;
     const picked = this.items.pickUp(getPlayerBox(player), ({ itemId, count }) => player.inventory.add(itemId, count));
     if (picked.length === 0) return;
     this.dirty = true;
@@ -332,6 +390,18 @@ export class WorldRoom {
     }
   }
 
+  /** Whether a player at this position is in a solid block, like someone who could move anywhere */
+  private isInSolid({ x, y }: { x: number; y: number }): boolean {
+    const box = getPlayerBox({ x, y });
+    const [right, bottom] = [Math.floor(box.right / TILE_SIZE), Math.floor(box.bottom / TILE_SIZE)];
+    for (let tileY = Math.floor(box.top / TILE_SIZE); tileY <= bottom; tileY++) {
+      for (let tileX = Math.floor(box.left / TILE_SIZE); tileX <= right; tileX++) {
+        if (this.world.getBlock(tileX, tileY)?.solid && overlapsTile(box, tileX, tileY)) return true;
+      }
+    }
+    return false;
+  }
+
   private get spawnPoint(): { x: number; y: number } {
     return standingIn(this.world.spawn);
   }
@@ -344,22 +414,27 @@ export class WorldRoom {
     // Back to the main door after dying
     const spawn = this.spawnPoint;
     if (Math.abs(x - spawn.x) < TILE_SIZE && Math.abs(y - spawn.y) < TILE_SIZE) return true;
-    return player.movement.allows(x - player.x, y - player.y);
+    return player.powers.has('moveAnywhere') || player.movement.allows(x - player.x, y - player.y);
   }
 
   private canReach(player: RoomPlayer, x: number, y: number): boolean {
-    return this.world.inBounds(x, y) && isInArea(getReach(getPlayerBox(player)), x, y);
+    if (!this.world.inBounds(x, y)) return false;
+    return player.powers.has('reachAnywhere') || isInArea(getReach(getPlayerBox(player)), x, y);
   }
 
   private canPlace(player: RoomPlayer, x: number, y: number, blockId: number): boolean {
     const block = getBlock(blockId);
     if (!block || !this.canReach(player, x, y) || player.inventory.count(blockId) === 0) return false;
-    if (!mayPlace(getAccess(this.owners, player.accountId), block)) return false;
-    return !block.solid || this.playersAt(x, y).length === 0;
+    const access = getAccess(this.owners, player.accountId);
+    if (!mayPlace(access, block, player.powers.has('buildAnywhere'))) return false;
+    return !block.solid || this.playersInTheWay(player, x, y).length === 0;
   }
 
-  private playersAt(x: number, y: number): RoomPlayer[] {
-    return [...this.players.values()].filter((player) => overlapsTile(getPlayerBox(player), x, y));
+  /** Everyone at a tile, as far as `player` can know */
+  private playersInTheWay(player: RoomPlayer, x: number, y: number): RoomPlayer[] {
+    return [...this.players.values()].filter(
+      (other) => (other === player || !isHidden(other)) && overlapsTile(getPlayerBox(other), x, y)
+    );
   }
 
   private isOwner({ accountId }: RoomPlayer): boolean {
@@ -377,14 +452,37 @@ export class WorldRoom {
     return !this.isOwner(target) && this.mayManage(player);
   }
 
-  private findOther(player: RoomPlayer, name: string): RoomPlayer | undefined {
-    return [...this.players.values()].find((other) => other !== player && other.name === name);
+  /** Undefined too if they are hidden */
+  private findOther(player: RoomPlayer, playerId: number): RoomPlayer | undefined {
+    const other = this.players.get(playerId);
+    return other && other !== player && !isHidden(other) ? other : undefined;
+  }
+
+  private findByAccount(accountId: string): RoomPlayer | undefined {
+    return [...this.players.values()].find((player) => player.accountId === accountId);
   }
 
   private toInfo(player: RoomPlayer): PlayerInfo {
-    const { name, accountId, inventory } = player;
-    const coAdmin = this.owners.coAdmins.some((member) => member.id === accountId);
-    return { ...toPosition(player), name, equipped: inventory.equipped, coAdmin };
+    return { ...toPosition(player), ...this.getTag(player), equipped: player.inventory.equipped };
+  }
+
+  private getTag(player: RoomPlayer): PlayerTag {
+    const { accountId, powers, roleColor } = player;
+    const disguised = powers.alias !== null;
+    return {
+      name: getShownName(player),
+      roleColor: disguised ? null : roleColor,
+      // Everyone can know whose world it is, and so who that would be
+      owner: !disguised && this.isOwner(player),
+      coAdmin: this.owners.coAdmins.some((member) => member.id === accountId),
+    };
+  }
+
+  /** Tells everyone who can see a player, and themselves, that something about it changed */
+  private sendTag(player: RoomPlayer): void {
+    const tag = this.getTag(player);
+    player.socket.emit('playerTag', player.id, tag);
+    this.broadcastAbout(player, (other) => other.emit('playerTag', player.id, tag));
   }
 
   private setOwners(owners: WorldOwnership): void {
@@ -393,6 +491,9 @@ export class WorldRoom {
     for (const { socket, accountId } of this.players.values()) {
       socket.emit('access', getAccess(owners, accountId));
     }
+    // Without an owner, the game knows that nobody has any of this
+    const owner = owners.admin && this.findByAccount(owners.admin.id);
+    if (owner) this.sendTag(owner);
   }
 
   /** Returns how many of them the player could take */
@@ -413,7 +514,7 @@ export class WorldRoom {
     if (!inventory.remove(itemId, count)) return false;
     // It may have been the last one of something they had on
     if (inventory.equipped.length !== before) {
-      this.broadcast((other) => other.emit('playerEquipped', player.id, inventory.equipped), player);
+      this.broadcastAbout(player, (other) => other.emit('playerEquipped', player.id, inventory.equipped));
     }
     return true;
   }
@@ -426,6 +527,11 @@ export class WorldRoom {
     for (const player of this.players.values()) this.pickUpItems(player);
   }
 
+  /** Tells the others something about a player, unless that is hidden from them */
+  private broadcastAbout(player: RoomPlayer, send: (socket: PlayerSocket) => void): void {
+    if (!isHidden(player)) this.broadcast(send, player);
+  }
+
   private broadcast(send: (socket: PlayerSocket) => void, except?: RoomPlayer): void {
     for (const player of this.players.values()) {
       if (player !== except) send(player.socket);
@@ -433,9 +539,14 @@ export class WorldRoom {
   }
 }
 
-/** Everyone, for as long as the game is only being tested. Decide here who may once it is public. */
-function mayUseDevTool(_player: RoomPlayer): boolean {
-  return true;
+/** Whether the others must not notice that this player is here */
+function isHidden(player: RoomPlayer): boolean {
+  return player.powers.has('invisible');
+}
+
+/** The name for others to see */
+function getShownName(player: RoomPlayer): string {
+  return player.powers.alias ?? player.name;
 }
 
 function toPosition({ id, x, y, facing }: RoomPlayer): PlayerPosition {

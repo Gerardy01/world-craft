@@ -2,6 +2,7 @@ import { io, type Socket } from 'socket.io-client';
 import {
   type ClientEvents,
   type KickReason,
+  type Permission,
   type ServerEvents,
   SOCKET_PATH,
   type WorldMembers,
@@ -36,11 +37,12 @@ const FORWARDED = [
   'itemPickedUp',
   'access',
   'inventory',
+  'powers',
   'playerJoined',
   'playerLeft',
   'playerEquipped',
   'playerHurt',
-  'playerCoAdmin',
+  'playerTag',
   'playerPulled',
   'killed',
   'blockLocked',
@@ -151,17 +153,17 @@ export class WorldConnection {
     this.socket.emit('hurt', ...args);
   };
 
-  devGive: ClientEvents['devGive'] = (...args) => {
-    this.socket.emit('devGive', ...args);
+  addItem: ClientEvents['addItem'] = (...args) => {
+    this.socket.emit('addItem', ...args);
   };
 
   /** Brings a player here. Like all below, this throws an ApiError if it can't be done. */
-  async pull(name: string): Promise<void> {
-    if (!(await this.ask((socket) => socket.emitWithAck('pull', name)))) throw ApiError.fromCode('WORLD003');
+  async pull(playerId: number): Promise<void> {
+    if (!(await this.ask((socket) => socket.emitWithAck('pull', playerId)))) throw ApiError.fromCode('WORLD003');
   }
 
-  async kill(name: string): Promise<void> {
-    if (!(await this.ask((socket) => socket.emitWithAck('kill', name)))) throw ApiError.fromCode('WORLD003');
+  async kill(playerId: number): Promise<void> {
+    if (!(await this.ask((socket) => socket.emitWithAck('kill', playerId)))) throw ApiError.fromCode('WORLD003');
   }
 
   async lockBlock(x: number, y: number, locked: boolean): Promise<void> {
@@ -169,13 +171,29 @@ export class WorldConnection {
     if (!done) throw ApiError.fromCode('WORLD004');
   }
 
-  async ban(name: string): Promise<void> {
-    if (!(await this.ask((socket) => socket.emitWithAck('ban', name)))) throw ApiError.fromCode('WORLD003');
+  async ban(playerId: number): Promise<void> {
+    if (!(await this.ask((socket) => socket.emitWithAck('ban', playerId)))) throw ApiError.fromCode('WORLD003');
   }
 
-  async setCoAdmin(name: string, coAdmin: boolean): Promise<void> {
-    const done = await this.ask((socket) => socket.emitWithAck('setCoAdmin', name, coAdmin));
+  async setPower(key: Permission, active: boolean): Promise<void> {
+    const done = await this.ask((socket) => socket.emitWithAck('setPower', key, active));
+    if (!done) throw ApiError.fromCode('MOD001');
+  }
+
+  async setCoAdmin(playerId: number, coAdmin: boolean): Promise<void> {
+    const done = await this.ask((socket) => socket.emitWithAck('setCoAdmin', playerId, coAdmin));
     if (!done) throw ApiError.fromCode('WORLD003');
+  }
+
+  async removeCoAdmin(name: string): Promise<void> {
+    const done = await this.ask((socket) => socket.emitWithAck('removeCoAdmin', name));
+    if (!done) throw ApiError.fromCode('WORLD003');
+  }
+
+  /** The answer also comes as `powers`. */
+  async setAlias(alias: string | null): Promise<void> {
+    const done = await this.ask((socket) => socket.emitWithAck('setAlias', alias));
+    if (!done) throw ApiError.fromCode('MOD001');
   }
 
   getMembers(): Promise<WorldMembers> {

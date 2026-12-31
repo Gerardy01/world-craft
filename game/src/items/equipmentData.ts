@@ -239,4 +239,34 @@ export const EQUIPMENT_DATA = {
     image: 'items/cape.png',
     hangs: true,
   },
+  paladinHelmet: {
+    id: 1022,
+    name: 'paladin helmet',
+    slot: 'hat',
+    bonus: {},
+    image: 'items/paladin-helmet.png',
+    // All of it but what hangs down behind
+    hidesHairAbove: 21,
+  },
+  paladinArmor: {
+    id: 1023,
+    name: 'paladin armor',
+    slot: 'clothes',
+    bonus: {},
+    image: 'items/paladin-armor.png',
+  },
+  paladinGreaves: {
+    id: 1024,
+    name: 'paladin greaves',
+    slot: 'pants',
+    bonus: {},
+    image: 'items/paladin-greaves.png',
+  },
+  paladinBoots: {
+    id: 1025,
+    name: 'paladin boots',
+    slot: 'shoes',
+    bonus: {},
+    image: 'items/paladin-boots.png',
+  },
 } satisfies Record<string, EquipmentData>;

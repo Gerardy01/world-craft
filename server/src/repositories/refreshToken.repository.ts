@@ -16,6 +16,8 @@ export interface IRefreshTokenRepository {
   remove(refreshToken: RefreshToken): Promise<void>;
   removeByTokenHash(tokenHash: string): Promise<void>;
   removeExpired(accountId: string): Promise<void>;
+  /** Leaves the `keep` tokens that were created or replaced last */
+  removeOldest(accountId: string, keep: number): Promise<void>;
   removeAll(accountId: string): Promise<void>;
 }
 
@@ -52,6 +54,20 @@ export class RefreshTokenRepository implements IRefreshTokenRepository {
 
   async removeExpired(accountId: string): Promise<void> {
     await RefreshToken.destroy({ where: { account_id: accountId, expires_at: { [Op.lte]: new Date() } } });
+  }
+
+  async removeOldest(accountId: string, keep: number): Promise<void> {
+    const oldest = await RefreshToken.findAll({
+      attributes: ['id'],
+      where: { account_id: accountId },
+      // Every token is valid for the same time, so the oldest expires first
+      order: [
+        ['expires_at', 'DESC'],
+        ['id', 'DESC'],
+      ],
+      offset: keep,
+    });
+    if (oldest.length > 0) await RefreshToken.destroy({ where: { id: oldest.map(({ id }) => id) } });
   }
 
   async removeAll(accountId: string): Promise<void> {

@@ -9,6 +9,8 @@ const OTP_LIFETIME = 10 * 60 * 1000;
 /** Wrong guesses before a code stops working */
 const OTP_MAX_ATTEMPTS = 5;
 export const REFRESH_TOKEN_LIFETIME = 7 * 24 * 60 * 60 * 1000;
+/** Devices an account can be signed in on. One more signs out the one that was away the longest. */
+const MAX_REFRESH_TOKENS = 5;
 /**
  * A replaced refresh token is still accepted this long, in ms. Two tabs may refresh at the same
  * moment, and a phone may lose the answer and try again.
@@ -94,6 +96,8 @@ export class AuthService implements IAuthService {
       expires_at: this.newExpiry(),
       user_agent: userAgent ?? null,
     });
+    // Afterwards, so that logins at the same moment can't end up with more
+    await this.refreshTokenRepository.removeOldest(accountId, MAX_REFRESH_TOKENS);
     return token;
   }
 

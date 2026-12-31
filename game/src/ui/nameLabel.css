@@ -23,6 +23,17 @@
   color: #c8f9b4;
 }
 
+.name-label.with-role::before {
+  content: '@';
+}
+
+.name-label.dark {
+  text-shadow:
+    0 0 2px #fff,
+    0 0 2px #fff,
+    0 0 3px #fff;
+}
+
 /* Beside the name, which stays right above the player. */
 .name-label .wrench-button {
   display: none;

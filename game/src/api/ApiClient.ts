@@ -1,3 +1,5 @@
+import type { ItemStack, ModTools, Permission, Power } from '../net/protocol';
+
 export interface Account {
   id: string;
   /** Null until the player has picked one. */
@@ -78,6 +80,7 @@ const MESSAGES: Record<string, string> = {
   WORLD002: 'You are banned from this world for now.',
   WORLD003: 'This player is no longer here.',
   WORLD004: 'This block is no longer here.',
+  MOD001: 'You may not do that. Please try again.',
   429: 'Too many tries. Please wait a few minutes.',
 };
 
@@ -180,6 +183,26 @@ export class ApiClient {
 
   async removeFriend(accountId: string): Promise<FriendLists> {
     return this.sendSignedIn('POST', '/friends/remove', { accountId });
+  }
+
+  /** What this player's role allows. The game itself uses the live connection for this. */
+  async getModTools(): Promise<ModTools> {
+    return this.sendSignedIn('GET', '/mod');
+  }
+
+  /** Returns all powers. */
+  async setPower(key: Permission, active: boolean): Promise<Power[]> {
+    return this.sendSignedIn('POST', '/mod/power', { key, active });
+  }
+
+  /** Null for their own name. Returns all powers. */
+  async setAlias(alias: string | null): Promise<Power[]> {
+    return this.sendSignedIn('POST', '/mod/name', { alias });
+  }
+
+  /** Gives one of MOD_ITEMS. Returns all items of the player. */
+  async addItem(itemId: number): Promise<ItemStack[]> {
+    return this.sendSignedIn('POST', '/mod/item', { itemId });
   }
 
   /** For the live connection. `renew` if the server didn't accept the last one. */

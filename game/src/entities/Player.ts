@@ -11,6 +11,8 @@ import {
 import type { PlayerStats } from '../items/stats';
 import type { Side } from '../world/reach';
 
+/** Flying, in every direction, in pixels per second. */
+const FLY_SPEED = 400;
 /** Speeds of being bounced: up off a floor, down off a ceiling. */
 const BOUNCE_UP_SPEED = 360;
 const BOUNCE_DOWN_SPEED = 150;
@@ -31,7 +33,10 @@ const ACTION_TURN_TIME = 300;
 export interface PlayerInput {
   left: boolean;
   right: boolean;
+  /** Also up, while flying. */
   jump: boolean;
+  /** Only while flying. */
+  down: boolean;
 }
 
 /** Where to draw a player whose collision box has its top left here: centred on it, feet on the ground. */
@@ -56,6 +61,7 @@ export class Player extends Phaser.GameObjects.Zone {
   private airJumpsUsed = 0;
   /** Rising from a jump, as opposed to a bounce, which letting go doesn't stop. */
   private jumping = false;
+  private flies = false;
   private walkBlockedUntil = 0;
   private turnBlockedUntil = 0;
 
@@ -81,10 +87,28 @@ export class Player extends Phaser.GameObjects.Zone {
     });
   }
 
+  get flying(): boolean {
+    return this.flies;
+  }
+
+  /** Flying is without gravity, and through everything but the edges of the world. */
+  setFlying(flying: boolean): void {
+    if (flying === this.flies) return;
+    this.flies = flying;
+    this.body.setAllowGravity(!flying);
+    this.body.checkCollision.none = flying;
+    this.body.setVelocity(0, 0);
+    this.riseVelocity = 0;
+    this.jumping = false;
+    this.walkBlockedUntil = 0;
+  }
+
   /** Returns whether this started a jump, and if so whether that was from the ground or in the air. */
   applyInput(input: PlayerInput, { walkSpeed, airJumps }: PlayerStats): 'ground' | 'air' | undefined {
     const direction = Number(input.right) - Number(input.left);
-    if (this.scene.time.now >= this.walkBlockedUntil) {
+    if (this.flies) {
+      this.body.setVelocity(direction * FLY_SPEED, (Number(input.down) - Number(input.jump)) * FLY_SPEED);
+    } else if (this.scene.time.now >= this.walkBlockedUntil) {
       this.body.setVelocityX(direction * PLAYER_WALK_SPEED * walkSpeed);
     }
     if (direction !== 0 && this.scene.time.now >= this.turnBlockedUntil) this.facing = direction < 0 ? -1 : 1;
@@ -92,6 +116,7 @@ export class Player extends Phaser.GameObjects.Zone {
     // Each jump needs its own press; holding the button doesn't jump again on landing.
     const jumpPressed = input.jump && !this.wasJumpHeld;
     this.wasJumpHeld = input.jump;
+    if (this.flies) return undefined;
 
     const onGround = this.body.blocked.down;
     if (onGround) this.airJumpsUsed = 0;
@@ -140,6 +165,7 @@ export class Player extends Phaser.GameObjects.Zone {
 
   /** Pushes the player to the right (1) or left (-1). */
   shove(direction: 1 | -1): void {
+    if (this.flies) return;
     this.body.setVelocityX(direction * SHOVE_SIDE_SPEED);
     this.walkBlockedUntil = this.scene.time.now + SHOVE_TIME;
     if (!this.body.blocked.down) return;

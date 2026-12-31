@@ -1,11 +1,14 @@
-import type { FriendNews, KickReason, WorldSnapshot } from '@/game/protocol';
+import type { FriendNews, ItemStack, KickReason, ModTools, Permission, Power, WorldSnapshot } from '@/game/protocol';
+import type { RoleReturn } from '@/interfaces/IRole';
 import { TokenBucket } from '@/realtime/limits';
 import { LoadingCache } from '@/realtime/LoadingCache';
 import { PlayerInventory } from '@/realtime/PlayerInventory';
+import { addModItem, PlayerPowers } from '@/realtime/PlayerPowers';
 import { type PlayerSocket, type RoomPlayer, WorldRoom } from '@/realtime/WorldRoom';
 import type { IFriendService } from '@/services/friend.service';
 import type { IItemService } from '@/services/item.service';
 import type { IProgressService } from '@/services/progress.service';
+import type { IRoleService } from '@/services/role.service';
 import type { IWorldService } from '@/services/world.service';
 
 /** Time between telling players about each other's moves, in ms */
@@ -32,6 +35,8 @@ export class WorldServer {
   private visits = new Map<string, Visit>();
   /** By account. Entering may create a world, so not without limit. */
   private joinLimits = new Map<string, TokenBucket>();
+  /** By account, only of those with a role. Kept until the server stops, so that they stay invisible from world to world. */
+  private powers = new Map<string, PlayerPowers>();
   private saving?: Promise<void>;
   private timers: NodeJS.Timeout[] = [];
 
@@ -39,7 +44,8 @@ export class WorldServer {
     worldService: IWorldService,
     itemService: IItemService,
     private progressService: IProgressService,
-    private friendService: Pick<IFriendService, 'getFriendIds'>
+    private friendService: Pick<IFriendService, 'getFriendIds'>,
+    private roleService: IRoleService
   ) {
     this.rooms = new LoadingCache(async (name) => {
       const { id, data, ownership } = await worldService.getOrCreateWorld(name);
@@ -81,7 +87,11 @@ export class WorldServer {
     socket: PlayerSocket
   ): Promise<{ visit: Visit; snapshot: WorldSnapshot } | { banTimeLeft: number } | undefined> {
     const { accountId, username } = account;
-    const [room, inventory] = await Promise.all([this.rooms.get(worldName), this.inventories.get(accountId)]);
+    const [room, inventory, role] = await Promise.all([
+      this.rooms.get(worldName),
+      this.inventories.get(accountId),
+      this.roleService.getRole(accountId),
+    ]);
     if (!socket.connected) return undefined;
 
     const ban = room.getBan(accountId);
@@ -89,7 +99,8 @@ export class WorldServer {
 
     // Nothing below waits, so nothing can come in between
     this.kick(accountId, 'otherDevice', socket);
-    const player = room.join(accountId, username, socket, inventory);
+    const powers = this.renewPowers(accountId, role);
+    const player = room.join(accountId, username, socket, inventory, powers, role?.color ?? null);
     inventory.inUse = true;
     const visit = { room, player };
     this.visits.set(accountId, visit);
@@ -108,10 +119,67 @@ export class WorldServer {
   }
 
   /** Puts another player out of the world for a while. Returns false if this player can't do that. */
-  ban({ room, player }: Visit, name: string): boolean {
-    const banned = room.ban(player, name);
+  ban({ room, player }: Visit, playerId: number): boolean {
+    const banned = room.ban(player, playerId);
     if (banned) this.kick(banned.accountId, 'banned');
     return banned !== undefined;
+  }
+
+  /** Switches a power of the player's role on or off. Returns false if they can't do that. */
+  setPower({ room, player }: Visit, key: Permission, active: boolean): boolean {
+    const wasHidden = player.powers.has('invisible');
+    if (!room.setPower(player, key, active)) return false;
+    if (player.powers.has('invisible') !== wasHidden) void this.tellFriendsWhere(player.accountId);
+    return true;
+  }
+
+  /** What a player's role lets them do, wherever they are */
+  async getModTools(accountId: string): Promise<ModTools> {
+    const powers = await this.getPowers(accountId);
+    if (powers.isEmpty) return { powers: [], inventory: [] };
+    return { powers: powers.list, inventory: (await this.inventories.get(accountId)).stacks };
+  }
+
+  /** Like `setPower`, wherever the player is. Returns all of their powers, or undefined if they can't do that. */
+  async setPowerAnywhere(accountId: string, key: Permission, active: boolean): Promise<Power[] | undefined> {
+    const powers = await this.getPowers(accountId);
+    // On another device
+    const visit = this.visits.get(accountId);
+    if (!visit) return powers.set(key, active) ? powers.list : undefined;
+    if (!this.setPower(visit, key, active)) return undefined;
+    visit.player.socket.emit('powers', visit.player.powers.list);
+    return visit.player.powers.list;
+  }
+
+  /** Like `setPowerAnywhere`, for the name that others see. Null for their own. */
+  async setAliasAnywhere(accountId: string, alias: string | null): Promise<Power[] | undefined> {
+    const powers = await this.getPowers(accountId);
+    const visit = this.visits.get(accountId);
+    const done = visit ? visit.room.setAlias(visit.player, alias) : powers.setAlias(alias);
+    return done ? powers.list : undefined;
+  }
+
+  /** Returns all items of the player, or undefined if they can't do that */
+  async addItemAnywhere(accountId: string, itemId: number): Promise<ItemStack[] | undefined> {
+    const powers = await this.getPowers(accountId);
+    const inventory = await this.inventories.get(accountId);
+    if (!addModItem(powers, inventory, itemId)) return undefined;
+    this.visits.get(accountId)?.player.socket.emit('inventory', inventory.stacks);
+    return inventory.stacks;
+  }
+
+  /** Of a player who may not be in any world */
+  private async getPowers(accountId: string): Promise<PlayerPowers> {
+    const role = await this.roleService.getRole(accountId);
+    // While they are in one, their role counts as it was when they entered
+    return this.visits.get(accountId)?.player.powers ?? this.renewPowers(accountId, role);
+  }
+
+  private renewPowers(accountId: string, role: RoleReturn | null): PlayerPowers {
+    const powers = new PlayerPowers(role?.permissions ?? [], this.powers.get(accountId));
+    if (powers.isEmpty) this.powers.delete(accountId);
+    else this.powers.set(accountId, powers);
+    return powers;
   }
 
   /** Ends an account's visit, if any. `successor` is the connection that takes over. */
@@ -125,9 +193,10 @@ export class WorldServer {
     socket.disconnect();
   }
 
-  /** Of the world a player is in, or null if they aren't playing */
+  /** Of the world a player is in, or null if they aren't playing, or don't want anyone to know */
   getWorldName(accountId: string): string | null {
-    return this.visits.get(accountId)?.room.name ?? null;
+    const visit = this.visits.get(accountId);
+    return !visit || visit.player.powers.has('invisible') ? null : visit.room.name;
   }
 
   /** Tells the friends who are playing too that this player is now in another world, or in none */

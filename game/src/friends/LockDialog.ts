@@ -7,7 +7,7 @@ const MINUTE = 60 * 1000;
 /** What the owner can do with their lock. These throw an ApiError with a message for the player. */
 export interface LockActions {
   getMembers(): Promise<WorldMembers>;
-  setCoAdmin(name: string, coAdmin: boolean): Promise<void>;
+  removeCoAdmin(name: string): Promise<void>;
   /** Returns how that is afterwards. */
   unban(name: string): Promise<WorldMembers>;
 }
@@ -32,7 +32,7 @@ export class LockDialog {
   private showMembers({ coAdmins, banned }: WorldMembers): void {
     const coAdminRows = coAdmins.map((name) => {
       const remove = this.createButton('Remove', '', async () => {
-        await this.actions.setCoAdmin(name, false);
+        await this.actions.removeCoAdmin(name);
         return this.actions.getMembers();
       });
       remove.ariaLabel = `Remove co-admin ${name}`;

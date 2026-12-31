@@ -13,11 +13,12 @@ const ICONS: Record<Action, string> = {
   left: '<path d="M15 4 5 12l10 8z"/>',
   right: '<path d="m9 4 10 8-10 8z"/>',
   jump: '<path d="m4 16 8-10 8 10z"/>',
+  down: '<path d="m4 8 8 10 8-10z"/>',
   hit: HIT_ICON,
 };
 
 /**
- * On-screen buttons for touch devices: left/right on the left, jump and hit on the right.
+ * On-screen buttons for touch devices: left/right on the left, jump and hit on the right, and down below jump while flying.
  * Tracks every finger separately, so moving and jumping work at the same time,
  * and a thumb can slide between buttons without lifting.
  */
@@ -34,10 +35,14 @@ export class TouchControls {
 
   constructor(parent: HTMLElement = document.body) {
     this.root.className = 'touch-controls';
+    const upDown = document.createElement('div');
+    upDown.className = 'touch-up-down';
+    upDown.append(this.createButton('jump'), this.createButton('down'));
     this.root.append(
-      this.createGroup('touch-left', ['left', 'right']),
-      this.createGroup('touch-right', ['jump', 'hit']),
+      createGroup('touch-left', this.createButton('left'), this.createButton('right')),
+      createGroup('touch-right', upDown, this.createButton('hit')),
     );
+    this.showDown(false);
     parent.append(this.root);
 
     const options = { signal: this.listeners.signal };
@@ -62,8 +67,14 @@ export class TouchControls {
       left: held.has('left'),
       right: held.has('right'),
       jump: held.has('jump'),
+      down: held.has('down'),
       hit: held.has('hit'),
     };
+  }
+
+  /** The button to go down, which is only for flying. */
+  showDown(shown: boolean): void {
+    this.buttons.get('down')!.hidden = !shown;
   }
 
   destroy(): void {
@@ -72,21 +83,15 @@ export class TouchControls {
     this.root.remove();
   }
 
-  private createGroup(className: string, actions: Action[]): HTMLElement {
-    const group = document.createElement('div');
-    group.className = `touch-group ${className}`;
-
-    for (const action of actions) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'hud-button touch-button';
-      button.dataset.action = action;
-      button.ariaLabel = action;
-      button.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[action]}</svg>`;
-      this.buttons.set(action, button);
-      group.append(button);
-    }
-    return group;
+  private createButton(action: Action): HTMLElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'hud-button touch-button';
+    button.dataset.action = action;
+    button.ariaLabel = action;
+    button.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[action]}</svg>`;
+    this.buttons.set(action, button);
+    return button;
   }
 
   private track(event: PointerEvent): void {
@@ -112,4 +117,11 @@ export class TouchControls {
       button.classList.toggle('pressed', state[action]);
     }
   }
+}
+
+function createGroup(className: string, ...buttons: HTMLElement[]): HTMLElement {
+  const group = document.createElement('div');
+  group.className = `touch-group ${className}`;
+  group.append(...buttons);
+  return group;
 }

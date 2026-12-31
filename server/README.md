@@ -36,8 +36,12 @@ Everything is under `/api/v1` and answers with `{ status, message, userMessage, 
 | 🔒 `POST /friends/accept` | `accountId` of the sender | like `GET /friends` |
 | 🔒 `POST /friends/decline` | `accountId` of the sender | like `GET /friends`. The sender may ask again |
 | 🔒 `POST /friends/remove` | `accountId` of the friend | like `GET /friends` |
+| 🔒 `GET /mod` | | `powers` that the player's role gives, and their `inventory`. Both empty without a role |
+| 🔒 `POST /mod/power` | `key`, `active` | all `powers` |
+| 🔒 `POST /mod/name` | `alias`, or null for their own name | all `powers` |
+| 🔒 `POST /mod/item` | `itemId` | all items of the player |
 
-Access tokens last 15 minutes. A refresh token lasts 7 days and is replaced on every use.
+Access tokens last 15 minutes. A refresh token lasts 7 days and is replaced on every use. An account has at most 5: another login signs out the device that refreshed longest ago.
 
 A friend request that isn't answered expires after 3 days; until then the sender can't send another. A player can have at most 100 requests to answer. Players who are in a world hear about changes through `friendsChanged` on the live connection, and through `friendMoved` when a friend enters or leaves a world. A friend is online while in a world: that is known from the live connection, so there is no separate heartbeat.
 
@@ -51,7 +55,18 @@ A world belongs to whoever places a world lock in it, until they break that lock
 
 Players can hit any tile in reach. Another player there takes the hit instead of the wall behind them, and is shoved: the server decides who, and their own game moves them.
 
-Items to equip, and what they do, are in [`src/game/items/equipmentData.ts`](src/game/items/equipmentData.ts). For testing, every player has a dev tool that gives items; `mayUseDevTool` in `src/realtime/WorldRoom.ts` decides who.
+Items to equip, and what they do, are in [`src/game/items/equipmentData.ts`](src/game/items/equipmentData.ts).
+### Roles
+
+An account can have a role (`accounts.role_id`, null for normal players). A row in `roles` has the `permissions` it gives: keys of [`src/config/permissions.json`](src/config/permissions.json), which has their names, whether they are switched on and off (`toggle`), and a `bonus` to the player's stats while on. Its `color` is that of the player's name, which also gets an `@` in front. The game shows a MOD button with whatever the player's role allows, in a world and on the home screen (over HTTP there, see `/mod`), but the server checks every use. A new permission also needs its key in `Permission` in `protocol.ts`, on both sides.
+
+To give someone a role:
+
+```sql
+UPDATE accounts SET role_id = (SELECT id FROM roles WHERE name = 'superadmin') WHERE LOWER(username) = LOWER('SomeName');
+```
+
+It counts from the next time they enter a world. What they switched on stays on from world to world, until the server stops. For the others an `invisible` player isn't in the world at all, and to their friends they are offline; they also don't pick up items, as those would be seen to vanish. With `changeName` a player goes by another name, which may be that of someone else, and without their role showing. That is only for show: accounts keep their username, and the lists of co-admins and bans, friends, and whose world it is go by that. So names don't say who someone is: use the player's number in the world (`PlayerPosition.id`).
 
 Worlds with players in them are kept in memory. Changes to worlds and items are saved together every 5 seconds and when the server stops, so a crash loses at most the last few seconds. This also means that only one server can run on a database at a time.
 

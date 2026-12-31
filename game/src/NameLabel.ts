@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { TILE_SIZE } from './config';
+import type { PlayerTag } from './net/protocol';
 import './ui/nameLabel.css';
 import { createWrenchButton } from './ui/wrenchButton';
 
@@ -13,18 +14,22 @@ const HEAD_ROOM = 4;
 export class NameLabel {
   private readonly scene: Phaser.Scene;
   private readonly element = document.createElement('div');
-  private readonly name: string;
+  private readonly text = document.createElement('span');
+  private readonly wrench?: HTMLElement;
   /** Where the bottom centre of the name is, in the world. */
   private x = 0;
   private y = 0;
 
   /** With `onWrench` there can be a wrench beside the name, see `showWrench`. */
-  constructor(scene: Phaser.Scene, name: string, player: { x: number; y: number }, onWrench?: () => void) {
+  constructor(scene: Phaser.Scene, tag: PlayerTag, player: { x: number; y: number }, onWrench?: () => void) {
     this.scene = scene;
-    this.name = name;
     this.element.className = 'name-label';
-    this.element.textContent = name;
-    if (onWrench) this.element.append(createWrenchButton(name, onWrench));
+    this.element.append(this.text);
+    if (onWrench) {
+      this.wrench = createWrenchButton(tag.name, onWrench);
+      this.element.append(this.wrench);
+    }
+    this.showTag(tag);
     this.follow(player);
     // Behind the buttons and menus, which come later in the page.
     scene.game.canvas.after(this.element);
@@ -39,14 +44,19 @@ export class NameLabel {
     this.y = player.y - TILE_SIZE / 2 - HEAD_ROOM;
   }
 
-  /** Turns green if this is the player who locked the world. `owner` is their name, if anyone did. */
-  showOwner(owner: string | null): void {
-    this.element.classList.toggle('world-owner', this.name === owner);
-  }
-
-  /** Turns light green if this is a co-admin of the world. */
-  showCoAdmin(coAdmin: boolean): void {
-    this.element.classList.toggle('co-admin', coAdmin);
+  /**
+   * The name, in the color of the player's role and then with an @ in front. Without one it is green for who locked
+   * the world, and light green for co-admins.
+   */
+  showTag({ name, roleColor, owner, coAdmin }: PlayerTag): void {
+    this.text.textContent = name;
+    if (this.wrench) this.wrench.ariaLabel = `Wrench ${name}`;
+    const { classList, style } = this.element;
+    classList.toggle('with-role', roleColor !== null);
+    classList.toggle('dark', roleColor !== null && isDark(roleColor));
+    style.color = roleColor ?? '';
+    classList.toggle('world-owner', owner);
+    classList.toggle('co-admin', coAdmin);
   }
 
   showWrench(shown: boolean): void {
@@ -65,4 +75,10 @@ export class NameLabel {
     const top = (this.y - worldView.y) * zoom;
     this.element.style.transform = `translate(${left}px, ${top}px) translate(-50%, -100%)`;
   }
+}
+
+/** Whether a color like '#4b0082' needs something light around it. */
+function isDark(color: string): boolean {
+  const { red, green, blue } = Phaser.Display.Color.HexStringToColor(color);
+  return 0.299 * red + 0.587 * green + 0.114 * blue < 110;
 }

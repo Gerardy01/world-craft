@@ -50,6 +50,12 @@ const FLAP_TIME = 300;
 const BIG_FLAP_TIME = 280;
 /** Instead of the normal head while hurt or dying. */
 const HURT_HEAD_FRAME = 6;
+/** Only the eyes and mouth of those two heads. */
+const FACE_FRAME = 7;
+const HURT_FACE_FRAME = 8;
+/** What is left of the rest of a player who is invisible, for themselves: one shape in this color (from 0 to 1). */
+const GHOST_COLOR = { r: 0.92, g: 0.96, b: 1 };
+const GHOST_ALPHA = 0.4;
 
 /** From the shoulder to where a hand holds something, in pixels. */
 const ARM_LENGTH = 6;
@@ -118,6 +124,10 @@ function getOrigin(sprite: WornSprite): { x: number; y: number } {
  * looking at; `Player` is what walks and collides.
  */
 export class Character extends Phaser.GameObjects.Container {
+  /** Everything but `ghostFace`. */
+  private readonly figure: Phaser.GameObjects.Container;
+  /** The eyes and mouth, over a figure that is see-through. Moves with the head. */
+  private readonly ghostFace: Phaser.GameObjects.Image;
   private readonly parts = {} as Record<BodyPart, Phaser.GameObjects.Container>;
   /** Everything above the legs. */
   private readonly upper: Phaser.GameObjects.Container;
@@ -168,7 +178,18 @@ export class Character extends Phaser.GameObjects.Container {
     this.backWear = scene.add.container();
     this.farBackWear = scene.add.container();
     // The far hand is behind the legs too, so it can't be in `upper`.
-    this.add([this.farBackWear, this.backWear, this.hairBehind, leftHand, leftFoot, rightFoot, this.upper]);
+    this.figure = scene.add.container(0, 0, [
+      this.farBackWear,
+      this.backWear,
+      this.hairBehind,
+      leftHand,
+      leftFoot,
+      rightFoot,
+      this.upper,
+    ]);
+    this.ghostFace = scene.add.image(0, 0, BODY, FACE_FRAME).setVisible(false);
+    this.ghostFace.setOrigin(PARTS.head.origin.x / BODY_CELL, PARTS.head.origin.y / BODY_CELL);
+    this.add([this.figure, this.ghostFace]);
   }
 
   /** Shows what the player has equipped, by item id. */
@@ -180,6 +201,30 @@ export class Character extends Phaser.GameObjects.Container {
     const items = itemIds.map(getEquipment).filter((item) => item !== undefined);
     this.hold(items.find((item) => item.slot === 'hand'));
     this.wear(items.filter(isWorn));
+  }
+
+  /** Shows only the eyes, the mouth, and a see-through shape of the rest. */
+  setGhost(ghost: boolean): void {
+    if (this.ghostFace.visible === ghost) return;
+    this.ghostFace.setVisible(ghost);
+    const { figure } = this;
+    // Drawn as a whole first: else every part would show through the ones over it.
+    const filters = figure.enableFilters().filters?.internal;
+    if (!filters) {
+      // Without WebGL
+      figure.setAlpha(ghost ? GHOST_ALPHA : 1);
+      return;
+    }
+    filters.clear();
+    if (!ghost) return;
+    const { r, g, b } = GHOST_COLOR;
+    // The new red, green, blue and alpha, each from the old ones and a constant
+    filters.addColorMatrix().colorMatrix.set([
+      0, 0, 0, r, 0,
+      0, 0, 0, g, 0,
+      0, 0, 0, b, 0,
+      0, 0, 0, GHOST_ALPHA, 0,
+    ]);
   }
 
   private hold(item?: HeldEquipmentData): void {
@@ -285,14 +330,16 @@ export class Character extends Phaser.GameObjects.Container {
     this.poseDead(facing);
   }
 
-  /** Keeps the hair behind the player on the head. Call once that has its pose. */
+  /** Keeps the hair behind the player, and the face of a ghost, on the head. Call once that has its pose. */
   private poseHairBehind(): void {
-    const { upper, hairBehind } = this;
+    const { upper, hairBehind, ghostFace } = this;
     const { head } = this.parts;
     // The head is in `upper`, and this isn't.
     const { x, y } = new Phaser.Math.Vector2(head.x, head.y).rotate(upper.rotation).add(upper);
-    hairBehind.setPosition(x, y);
-    hairBehind.rotation = upper.rotation + head.rotation;
+    for (const follower of [hairBehind, ghostFace]) {
+      follower.setPosition(x, y);
+      follower.rotation = upper.rotation + head.rotation;
+    }
   }
 
   /** Keeps what is on the back there, and moves it. Call once the body has its pose. */
@@ -334,7 +381,9 @@ export class Character extends Phaser.GameObjects.Container {
     const { head, leftHand, rightHand } = this.parts;
     const dead = this.deadTime !== undefined;
     const pain = this.hurtTime / HURT_TIME;
-    this.pictures.head.setFrame(pain > 0 || dead ? HURT_HEAD_FRAME : PARTS.head.frame, false, false);
+    const hurt = pain > 0 || dead;
+    this.pictures.head.setFrame(hurt ? HURT_HEAD_FRAME : PARTS.head.frame, false, false);
+    this.ghostFace.setFrame(hurt ? HURT_FACE_FRAME : FACE_FRAME, false, false);
 
     const { r, g, b } = Phaser.Display.Color.Interpolate.ColorWithColor(NO_TINT, HURT_COLOR, 1, pain);
     const tint = Phaser.Display.Color.GetColor(r, g, b);

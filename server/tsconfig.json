@@ -8,6 +8,7 @@
     "baseUrl": ".",
     "paths": { "@/*": ["src/*"] },
     "esModuleInterop": true,
+    "resolveJsonModule": true,
     "forceConsistentCasingInFileNames": true,
     "strict": true,
     "noUnusedLocals": true,
