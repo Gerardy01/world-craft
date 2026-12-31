@@ -1,5 +1,6 @@
 import { DataTypes, Model } from 'sequelize';
 import type { DroppedItem } from '@/game/world/DroppedItems';
+import type Account from '@/models/account.model';
 import sequelize from '@/config/database';
 
 class World extends Model {
@@ -12,6 +13,12 @@ class World extends Model {
   declare public blocks: number[];
   declare public walls: number[];
   declare public dropped_items: DroppedItem[];
+  /** Who locked the world, if anyone */
+  declare public admin_id: string | null;
+  /** Accounts that may build there too */
+  declare public sub_admin_ids: string[];
+  /** Only if it was asked for */
+  declare public readonly admin?: Account | null;
   declare public readonly created_at: Date;
   declare public readonly updated_at: Date;
 }
@@ -27,6 +34,8 @@ World.init(
     blocks: { type: DataTypes.ARRAY(DataTypes.SMALLINT), allowNull: false },
     walls: { type: DataTypes.ARRAY(DataTypes.SMALLINT), allowNull: false },
     dropped_items: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    admin_id: { type: DataTypes.UUID, allowNull: true },
+    sub_admin_ids: { type: DataTypes.ARRAY(DataTypes.UUID), allowNull: false, defaultValue: [] },
   },
   { sequelize, modelName: 'World', tableName: 'worlds' }
 );

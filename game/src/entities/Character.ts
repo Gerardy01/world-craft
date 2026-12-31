@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { PLAYER_DIE_TIME, PLAYER_JUMP_SPEED, PLAYER_WALK_SPEED } from '../config';
 import {
+  BACK_ROOT,
+  FAR_BACK_ROOT,
   WORN_CELL,
   WORN_MARGIN,
   WORN_SPRITES,
@@ -33,11 +35,19 @@ const WORN_LAYERS: readonly WornEquipmentData['slot'][] = [
   'pants',
   'shoes',
   'clothes',
+  // Over the clothes: what holds it on. The rest of it is behind everything anyway.
+  'back',
   'neck',
   'face',
   'hair',
   'hat',
 ];
+/** Where something on the back sits, from the centre of the character. */
+const BACK = { x: -3, y: 4 };
+const FAR_BACK = { x: 3, y: 4 };
+/** Time for one flap of the wings while in the air, and for the extra movement of jumping there, in ms. */
+const FLAP_TIME = 300;
+const BIG_FLAP_TIME = 280;
 /** Instead of the normal head while hurt or dying. */
 const HURT_HEAD_FRAME = 6;
 
@@ -95,6 +105,14 @@ function isWorn(item: EquipmentData): item is WornEquipmentData {
   return item.slot !== 'hand';
 }
 
+/** The pixel of a worn sprite's cell that goes where what it is on has its joint. */
+function getOrigin(sprite: WornSprite): { x: number; y: number } {
+  if (sprite === 'back') return BACK_ROOT;
+  if (sprite === 'farBack') return FAR_BACK_ROOT;
+  const { origin } = PARTS[sprite === 'behind' ? 'head' : sprite];
+  return { x: origin.x + WORN_MARGIN, y: origin.y + WORN_MARGIN };
+}
+
 /**
  * How a player looks: separate body parts that are moved by turning them. Only for
  * looking at; `Player` is what walks and collides.
@@ -108,6 +126,14 @@ export class Character extends Phaser.GameObjects.Container {
   private held?: Phaser.GameObjects.Image;
   /** The hair behind the player: moves with the head, but behind the whole body. */
   private readonly hairBehind: Phaser.GameObjects.Container;
+  /** What is on the back: moves with the body, but behind everything. */
+  private readonly backWear: Phaser.GameObjects.Container;
+  /** The wing on the far side, behind that. */
+  private readonly farBackWear: Phaser.GameObjects.Container;
+  /** Whether what is on the back hangs, instead of flapping. */
+  private backHangs = false;
+  /** Time left of the strong flap, in ms. */
+  private bigFlapTime = 0;
   /** Pictures of what is worn, on top of those of the body parts. */
   private worn: Phaser.GameObjects.Image[] = [];
   /** Ids of the items that are shown. */
@@ -139,8 +165,10 @@ export class Character extends Phaser.GameObjects.Container {
     this.neckWear = scene.add.container(PARTS.body.x, PARTS.body.y);
     this.upper.add([body, head, this.neckWear, rightHand]);
     this.hairBehind = scene.add.container();
+    this.backWear = scene.add.container();
+    this.farBackWear = scene.add.container();
     // The far hand is behind the legs too, so it can't be in `upper`.
-    this.add([this.hairBehind, leftHand, leftFoot, rightFoot, this.upper]);
+    this.add([this.farBackWear, this.backWear, this.hairBehind, leftHand, leftFoot, rightFoot, this.upper]);
   }
 
   /** Shows what the player has equipped, by item id. */
@@ -167,6 +195,7 @@ export class Character extends Phaser.GameObjects.Container {
   private wear(items: readonly WornEquipmentData[]): void {
     for (const picture of this.worn) picture.destroy();
     this.worn = [];
+    this.backHangs = !!items.find(({ slot }) => slot === 'back')?.hangs;
     const hairline = items.find(({ slot }) => slot === 'hat')?.hidesHairAbove;
     for (const layer of WORN_LAYERS) {
       const item = items.find(({ slot }) => slot === layer);
@@ -176,10 +205,10 @@ export class Character extends Phaser.GameObjects.Container {
         // After the icon
         const frame = index + 1;
         if (!texture.has(String(frame))) continue;
-        const { origin } = PARTS[sprite === 'behind' ? 'head' : sprite];
         const picture = this.scene.add.image(0, 0, texture, frame);
         const { width, height } = picture;
-        picture.setOrigin((origin.x + WORN_MARGIN) / width, (origin.y + WORN_MARGIN) / height);
+        const origin = getOrigin(sprite);
+        picture.setOrigin(origin.x / width, origin.y / height);
         if (layer === 'hair' && sprite === 'head' && hairline !== undefined) {
           const top = hairline + WORN_MARGIN;
           picture.setCrop(0, top, width, height - top);
@@ -193,6 +222,8 @@ export class Character extends Phaser.GameObjects.Container {
   /** What a worn sprite moves along with. */
   private getHolder(slot: WornEquipmentData['slot'], sprite: WornSprite): Phaser.GameObjects.Container {
     if (sprite === 'behind') return this.hairBehind;
+    if (sprite === 'back') return this.backWear;
+    if (sprite === 'farBack') return this.farBackWear;
     return slot === 'neck' && sprite === 'body' ? this.neckWear : this.parts[sprite];
   }
 
@@ -200,6 +231,11 @@ export class Character extends Phaser.GameObjects.Container {
   swing(): void {
     // Not starting over all the time when it is asked for faster than this.
     if (this.strike === undefined || this.strike > 0.5) this.strike = 0;
+  }
+
+  /** One strong flap of whatever is on the back, for jumping in the air. */
+  flap(): void {
+    this.bigFlapTime = BIG_FLAP_TIME;
   }
 
   hurt(): void {
@@ -237,6 +273,7 @@ export class Character extends Phaser.GameObjects.Container {
       if (this.strike >= 1) this.strike = undefined;
     }
     this.hurtTime = Math.max(this.hurtTime - delta, 0);
+    this.bigFlapTime = Math.max(this.bigFlapTime - delta, 0);
     if (this.deadTime !== undefined) {
       this.deadTime += delta;
       if (this.deadTime > PLAYER_DIE_TIME + GONE_TIME) this.revive();
@@ -244,6 +281,7 @@ export class Character extends Phaser.GameObjects.Container {
     this.pose();
     this.poseHurt();
     this.poseHairBehind();
+    this.poseBack();
     this.poseDead(facing);
   }
 
@@ -255,6 +293,40 @@ export class Character extends Phaser.GameObjects.Container {
     const { x, y } = new Phaser.Math.Vector2(head.x, head.y).rotate(upper.rotation).add(upper);
     hairBehind.setPosition(x, y);
     hairBehind.rotation = upper.rotation + head.rotation;
+  }
+
+  /** Keeps what is on the back there, and moves it. Call once the body has its pose. */
+  private poseBack(): void {
+    const { upper, backWear, farBackWear } = this;
+    const angle = this.backHangs ? this.getCapeAngle() : this.getWingAngle();
+    const near = new Phaser.Math.Vector2(BACK.x, BACK.y).rotate(upper.rotation).add(upper);
+    backWear.setPosition(near.x, near.y).setRotation(upper.rotation + angle);
+    // Spreads the other way, so it also turns the other way
+    const far = new Phaser.Math.Vector2(FAR_BACK.x, FAR_BACK.y).rotate(upper.rotation).add(upper);
+    farBackWear.setPosition(far.x, far.y).setRotation(upper.rotation - angle);
+  }
+
+  /** How far what hangs from the back is blown away from it: by walking, and more so by falling. */
+  private getCapeAngle(): number {
+    const { walking, airborne, falling, idleTime, bigFlapTime } = this;
+    const blown = Phaser.Math.Linear(walking * 0.6, Phaser.Math.Linear(0.25, 1.25, falling), airborne);
+    const flutter = Math.sin(idleTime / 90) * (walking + airborne) * 0.08;
+    const sway = Math.sin(idleTime / 600) * 0.04;
+    const gust = Math.sin((bigFlapTime / BIG_FLAP_TIME) * Math.PI) * 0.6;
+    return blown + flutter + sway + gust;
+  }
+
+  private getWingAngle(): number {
+    const { airborne, idleTime } = this;
+    // Positive is up. Half folded on the ground, and beating in the air.
+    const resting = -0.2 + Math.sin(idleTime / 500) * 0.07;
+    const beating = Math.sin((idleTime / FLAP_TIME) * Math.PI * 2) * 0.4;
+    let angle = Phaser.Math.Linear(resting, beating, airborne);
+    if (this.bigFlapTime > 0) {
+      // Down hard, then back up
+      angle = Math.cos((this.bigFlapTime / BIG_FLAP_TIME) * Math.PI * 2) * 0.75;
+    }
+    return angle;
   }
 
   /** On top of the normal pose: flinching, with a red overlay. */

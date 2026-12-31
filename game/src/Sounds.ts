@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { audioContext } from './audioContext';
 
 interface SoundData {
   /** WAV or MP3 in the `public` folder. */
@@ -13,14 +14,20 @@ interface SoundData {
 
 /** Every sound effect in the game. */
 const SOUNDS = {
+  /** With every hit, so soft enough to go with what that lands on. */
+  swing: { file: 'sounds/swing.wav', volume: 0.22, variation: 0.12 },
   hit: { file: 'sounds/hit.wav', volume: 0.45, variation: 0.1 },
+  shove: { file: 'sounds/shove.wav', volume: 0.5, variation: 0.08 },
+  /** On top of that, hitting what a world lock protects. */
+  clank: { file: 'sounds/clank.wav', volume: 0.35, variation: 0.04 },
   break: { file: 'sounds/break.wav', volume: 0.6, variation: 0.08 },
   place: { file: 'sounds/place.wav', volume: 0.5, variation: 0.08 },
   pickup: { file: 'sounds/pickup.wav', volume: 0.4, variation: 0.05, minGap: 60 },
   drop: { file: 'sounds/drop.wav', volume: 0.5, variation: 0.06 },
   jump: { file: 'sounds/jump.wav', volume: 0.25, variation: 0.04 },
   hurt: { file: 'sounds/hurt.wav', volume: 0.4, variation: 0.05 },
-  die: { file: 'sounds/die.wav', volume: 0.5 },
+  /** The Wilhelm scream, from Wikimedia Commons (File:Wilhelm_Scream.ogg), where it is listed as CC0. */
+  die: { file: 'sounds/die.wav', volume: 0.3 },
   door: { file: 'sounds/door.wav', volume: 0.6 },
 } satisfies Record<string, SoundData>;
 
@@ -32,6 +39,23 @@ const OTHERS_VOLUME = 0.4;
 /** Loads the sound effects. Call from a scene's `preload`. */
 export function loadSounds(scene: Phaser.Scene): void {
   for (const { file } of Object.values(SOUNDS)) scene.load.audio(file, file);
+}
+
+/**
+ * The door again, for leaving the world. That ends the game and its sound with it, so this
+ * plays without the game: call it while that still runs, and what it returns once it is gone.
+ */
+export function prepareExitSound(game: Phaser.Game): () => void {
+  const { file, volume }: SoundData = SOUNDS.door;
+  const buffer: AudioBuffer | undefined = game.cache.audio.get(file);
+  return () => {
+    if (!buffer) return;
+    // Ending the game paused this too
+    audioContext.resume().catch(() => {});
+    const source = new AudioBufferSourceNode(audioContext, { buffer });
+    source.connect(new GainNode(audioContext, { gain: volume })).connect(audioContext.destination);
+    source.start();
+  };
 }
 
 /** Plays the sound effects. */

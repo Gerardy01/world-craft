@@ -1,31 +1,40 @@
 import Phaser from 'phaser';
+import type { ApiClient } from './api/ApiClient';
 import { audioContext } from './audioContext';
 import { GameScene } from './scenes/GameScene';
-import { LeaveButton } from './ui/LeaveButton';
+import { prepareExitSound } from './Sounds';
 import type { WorldSnapshot } from './net/protocol';
 import type { EndReason, WorldConnection } from './net/WorldConnection';
 
 /** Runs the game in a world, until the player leaves it or can't stay. */
 export async function playWorld(
+  api: ApiClient,
   connection: WorldConnection,
   snapshot: WorldSnapshot,
 ): Promise<EndReason | 'left'> {
-  const game = startGame(connection, snapshot);
+  let leave!: () => void;
+  const left = new Promise<'left'>((resolve) => {
+    leave = () => resolve('left');
+  });
+  const game = startGame(api, connection, snapshot, leave);
   // Handy for poking at the game from the browser console during development.
   if (import.meta.env.DEV) Object.assign(window, { game });
 
-  let leaveButton: LeaveButton | undefined;
-  const left = new Promise<'left'>((resolve) => {
-    leaveButton = new LeaveButton(() => resolve('left'));
-  });
   const reason = await Promise.race([left, connection.ended]);
-  leaveButton?.destroy();
   connection.close();
+  // Only for leaving by choice, not for being put out
+  const playExitSound = reason === 'left' ? prepareExitSound(game) : undefined;
   await stopGame(game);
+  playExitSound?.();
   return reason;
 }
 
-function startGame(connection: WorldConnection, snapshot: WorldSnapshot): Phaser.Game {
+function startGame(
+  api: ApiClient,
+  connection: WorldConnection,
+  snapshot: WorldSnapshot,
+  onLeave: () => void,
+): Phaser.Game {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',
@@ -44,7 +53,7 @@ function startGame(connection: WorldConnection, snapshot: WorldSnapshot): Phaser
       default: 'arcade',
       arcade: { gravity: { x: 0, y: 1200 } },
     },
-    scene: new GameScene(connection, snapshot),
+    scene: new GameScene(api, connection, snapshot, onLeave),
   });
 
   // Phaser applies that same limit for as long as the page is unfocused, which on

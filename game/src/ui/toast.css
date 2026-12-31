@@ -1,0 +1,23 @@
+.toast {
+  position: fixed;
+  /* Below the round buttons in the corners. */
+  top: calc(68px + env(safe-area-inset-top));
+  left: 50%;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 8px 14px;
+  transform: translateX(-50%);
+  border-radius: 8px;
+  background: rgb(16 24 38 / 0.85);
+  color: #fff;
+  font: 14px/1.4 system-ui, sans-serif;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+
+.toast.visible {
+  opacity: 1;
+}

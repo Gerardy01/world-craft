@@ -1,0 +1,17 @@
+export interface FriendReturn {
+  id: string;
+  username: string;
+}
+
+export interface FriendRequestReturn extends FriendReturn {
+  expiresAt: Date;
+}
+
+/** Each with the name of the other player */
+export interface FriendListsReturn {
+  friends: FriendReturn[];
+  /** Requests waiting for an answer from this player */
+  received: FriendRequestReturn[];
+  /** Requests of this player that others didn't answer yet */
+  sent: FriendRequestReturn[];
+}

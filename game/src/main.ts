@@ -82,7 +82,7 @@ async function run(): Promise<never> {
 
     loading.hidden = false;
     setWorldInUrl(worldName);
-    const reason = await (await game).playWorld(visit.connection, visit.snapshot);
+    const reason = await (await game).playWorld(api, visit.connection, visit.snapshot);
     if (reason === 'signedOut' || reason === 'passwordChanged') {
       // The address keeps the world: logging in again leads back to it.
       account = undefined;

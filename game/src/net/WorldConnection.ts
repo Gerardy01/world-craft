@@ -26,14 +26,17 @@ export type EndReason = KickReason | 'signedOut' | 'failed';
 
 const FORWARDED = [
   'tile',
+  'playerSwung',
   'itemDropped',
   'itemPickedUp',
+  'access',
   'inventory',
   'playerJoined',
   'playerLeft',
   'playerEquipped',
   'playerHurt',
   'playersMoved',
+  'friendsChanged',
   'moveTo',
 ] as const satisfies (keyof WorldEvents)[];
 

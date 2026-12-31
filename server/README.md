@@ -31,14 +31,25 @@ Everything is under `/api/v1` and answers with `{ status, message, userMessage, 
 | `POST /logout` | (refresh cookie) | |
 | 🔒 `GET /account/me` | | the account |
 | 🔒 `PATCH /account/username` | `username` | the account and a new `accessToken` |
+| 🔒 `GET /friends` | | `friends`, and the open requests in `received` and `sent` |
+| 🔒 `POST /friends/request` | `username` | like `GET /friends`. Accepts instead if that player had already asked |
+| 🔒 `POST /friends/accept` | `accountId` of the sender | like `GET /friends` |
+| 🔒 `POST /friends/decline` | `accountId` of the sender | like `GET /friends`. The sender may ask again |
+| 🔒 `POST /friends/remove` | `accountId` of the friend | like `GET /friends` |
 
 Access tokens last 15 minutes. A refresh token lasts 7 days and is replaced on every use.
+
+A friend request that isn't answered expires after 3 days; until then the sender can't send another. A player can have at most 100 requests to answer. Players who are in a world hear about changes through `friendsChanged` on the live connection.
 
 ## Live connection
 
 Playing goes over [Socket.IO](https://socket.io) on the same port, at `/api/socket`, with the access token as `auth.token`. All messages are in [`src/game/protocol.ts`](src/game/protocol.ts). A player enters a world with `join`, which creates the world if there is none with that name.
 
 The server decides every hit, placement, drop and pickup. It gets positions from the game and only checks that they aren't too fast or outside the world, so it would not notice someone walking through blocks.
+
+A world belongs to whoever places a world lock in it, until they break that lock. Only they (`admin_id`) and those in `sub_admin_ids` can then hit and place blocks; there is no way to add sub admins yet other than in the database. The rules are in [`src/game/world/access.ts`](src/game/world/access.ts).
+
+Players can hit any tile in reach. Another player there takes the hit instead of the wall behind them, and is shoved: the server decides who, and their own game moves them.
 
 Items to equip, and what they do, are in [`src/game/items/equipmentData.ts`](src/game/items/equipmentData.ts). For testing, every player has a dev tool that gives items; `mayUseDevTool` in `src/realtime/WorldRoom.ts` decides who.
 

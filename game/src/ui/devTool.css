@@ -1,9 +1,9 @@
-/* Next to the button to leave. */
+/* Next to the friends button. */
 .dev-tool {
   --size: 44px;
   position: fixed;
   top: calc(12px + env(safe-area-inset-top));
-  left: calc(68px + env(safe-area-inset-left));
+  left: calc(124px + env(safe-area-inset-left));
 }
 
 .dev-tool .hud-button {

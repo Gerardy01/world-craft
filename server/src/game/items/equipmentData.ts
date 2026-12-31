@@ -9,6 +9,7 @@ export type EquipmentSlot =
   | 'clothes'
   | 'pants'
   | 'shoes'
+  | 'back'
   | 'hand';
 
 /** The settings of an item to equip, as written in EQUIPMENT_DATA. */
@@ -47,4 +48,7 @@ export const EQUIPMENT_DATA = {
   scarf: { id: 1016, name: 'scarf', slot: 'neck', bonus: {} },
   bowlCut: { id: 1017, name: 'bowl cut', slot: 'hair', bonus: {} },
   spiralGlasses: { id: 1018, name: 'spiral glasses', slot: 'face', bonus: {} },
+  wings: { id: 1019, name: 'wings', slot: 'back', bonus: { airJumps: 1 } },
+  angelWings: { id: 1020, name: 'angel wings', slot: 'back', bonus: { airJumps: 1 } },
+  cape: { id: 1021, name: 'cape', slot: 'back', bonus: { airJumps: 1 } },
 } satisfies Record<string, EquipmentData>;

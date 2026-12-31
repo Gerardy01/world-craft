@@ -1,3 +1,10 @@
+/** Something to do to a tile. */
+export interface TileAction {
+  tile: Tile;
+  /** Whether this is the first of a press, as opposed to holding on. */
+  isNewPress: boolean;
+}
+
 /** A finger waits this long before its first action, in case it is the start of a pinch. */
 const PINCH_GRACE = 80;
 
@@ -62,11 +69,11 @@ export class TileInput {
    * stays due until `confirm` is called, so the next suitable tile to come under the pointer
    * and in range is acted on right away.
    */
-  poll(delta: number): Tile | undefined {
+  poll(delta: number): TileAction | undefined {
     if (this.tap) {
       const { tap } = this;
       this.tap = undefined;
-      return tap;
+      return { tile: tap, isNewPress: true };
     }
     const { held } = this;
     if (!held) return undefined;
@@ -74,9 +81,9 @@ export class TileInput {
     if (held.wait > 0) return undefined;
     if (!held.requested) {
       held.requested = true;
-      return held.pressedTile;
+      return { tile: held.pressedTile, isNewPress: true };
     }
-    return this.tileAt(held.point.x, held.point.y);
+    return { tile: this.tileAt(held.point.x, held.point.y), isNewPress: false };
   }
 
   /** Call when the polled action was done. While holding, the next is due after `delay` ms. */

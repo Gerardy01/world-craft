@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
+import type { ApiClient } from '../api/ApiClient';
 import { Background, loadBackground } from '../Background';
 import type { TouchingPlayer } from '../blocks/behaviors';
 import { getBlock } from '../blocks/blocks';
 import { CameraZoom } from '../CameraZoom';
-import type { TileState, WorldSnapshot } from '../net/protocol';
+import type { TileState, WorldAccess, WorldSnapshot } from '../net/protocol';
 import { standingIn } from '../world/playerBox';
 import {
   PLAYER_DIE_TIME,
@@ -17,22 +18,29 @@ import { DroppedItemSprites } from '../DroppedItemSprites';
 import { Character, loadCharacter } from '../entities/Character';
 import { Player } from '../entities/Player';
 import { BlockOverlay } from '../BlockOverlay';
+import { Friends } from '../friends/Friends';
+import { FriendsMenu } from '../friends/FriendsMenu';
+import { PlayerDialog } from '../friends/PlayerDialog';
 import { HitSmoke, loadHitSmoke } from '../HitSmoke';
+import { HitWind, loadHitWind } from '../HitWind';
 import { Inventory } from '../inventory/Inventory';
 import type { WorldConnection, WorldEvents } from '../net/WorldConnection';
-import { createNameLabel, placeNameLabel } from '../NameLabel';
+import { NameLabel } from '../NameLabel';
 import { RemotePlayers } from '../RemotePlayers';
 import { loadSounds, Sounds } from '../Sounds';
 import { createItemIcon, createTileset, loadBlockImages } from '../textures';
 import { TileInput, type Tile } from '../TileInput';
 import { ConnectionNotice } from '../ui/ConnectionNotice';
 import { DevTool } from '../ui/DevTool';
+import { GameMenu } from '../ui/GameMenu';
 import { FullscreenButton } from '../ui/FullscreenButton';
 import { ItemDialog } from '../ui/ItemDialog';
 import { InventoryPanel } from '../ui/InventoryPanel';
 import { hideLoadingScreen } from '../ui/loadingScreen';
+import { Toast } from '../ui/Toast';
 import { TouchControls } from '../ui/TouchControls';
 import { getItemName } from '../items/items';
+import { mayHit, mayPlace } from '../world/access';
 import { getDropTile } from '../world/dropTile';
 import { DroppedItems } from '../world/DroppedItems';
 import { Health } from '../world/Health';
@@ -46,6 +54,8 @@ const HIT_DELAY = 220;
 const PLACE_DELAY = 100;
 /** Time between telling the server where the player is, in ms. */
 const MOVE_INTERVAL = 50;
+/** No interacting this soon after arriving at the main door, in ms: that hit was meant for something else. */
+const ARRIVE_TIME = 1000;
 /** The most a single frame counts towards those, in ms. */
 const MAX_HELD_TIME = 50;
 
@@ -58,9 +68,11 @@ export class GameScene extends Phaser.Scene {
   private background!: Background;
   private readonly connection: WorldConnection;
   private readonly snapshot: WorldSnapshot;
+  private readonly onLeave: () => void;
   private readonly world: World;
   private tiles!: WorldTiles;
   private player!: Player;
+  private nameLabel!: NameLabel;
   private character!: Character;
   private readonly health = new Health(PLAYER_HIT_POINTS, PLAYER_RESTORE_TIME);
   private hurtAgainAt = 0;
@@ -68,9 +80,12 @@ export class GameScene extends Phaser.Scene {
   private respawning?: Phaser.Time.TimerEvent;
   /** Time left until the held hit button hits again, in ms. */
   private hitButtonWait = 0;
+  private hitButtonHeld = false;
+  private interactAt = 0;
   private tileInput!: TileInput;
   private blockOverlay!: BlockOverlay;
   private hitSmoke!: HitSmoke;
+  private hitWind!: HitWind;
   private sounds!: Sounds;
   private inventoryPanel!: InventoryPanel;
   private inventory!: Inventory;
@@ -80,6 +95,11 @@ export class GameScene extends Phaser.Scene {
   private droppedSprites!: DroppedItemSprites;
   private remotePlayers!: RemotePlayers;
   private connectionNotice!: ConnectionNotice;
+  private toast!: Toast;
+  private access: WorldAccess;
+  private readonly friends: Friends;
+  /** About another player, or already closed. */
+  private playerDialog?: PlayerDialog;
   /** The player's own id in the world. */
   private playerId = 0;
   private online = true;
@@ -91,11 +111,14 @@ export class GameScene extends Phaser.Scene {
   private controls!: Controls;
   private touch?: TouchControls;
 
-  /** `snapshot` is the world as it was when entering it through `connection`. */
-  constructor(connection: WorldConnection, snapshot: WorldSnapshot) {
+  /** `snapshot` is the world as it was when entering it through `connection`. `onLeave` ends the visit. */
+  constructor(api: ApiClient, connection: WorldConnection, snapshot: WorldSnapshot, onLeave: () => void) {
     super('GameScene');
     this.connection = connection;
     this.snapshot = snapshot;
+    this.onLeave = onLeave;
+    this.access = snapshot.access;
+    this.friends = new Friends(api);
     this.world = World.fromData(snapshot.world);
     this.droppedItems = new DroppedItems(snapshot.world.droppedItems);
   }
@@ -104,6 +127,7 @@ export class GameScene extends Phaser.Scene {
     loadBackground(this);
     loadBlockImages(this);
     loadHitSmoke(this);
+    loadHitWind(this);
     loadCharacter(this);
     loadSounds(this);
   }
@@ -119,14 +143,18 @@ export class GameScene extends Phaser.Scene {
     this.hitSmoke = new HitSmoke(this);
     this.sounds = new Sounds(this);
 
-    this.remotePlayers = new RemotePlayers(this);
+    this.remotePlayers = new RemotePlayers(this, (name) => {
+      this.playerDialog?.close();
+      this.playerDialog = new PlayerDialog(this.friends, name);
+    });
     this.player = new Player(this, this.snapshot.you);
     this.character = new Character(this, this.player.x, this.player.y);
-    const nameLabel = createNameLabel(this, this.snapshot.you.name);
+    this.hitWind = new HitWind(this);
+    this.nameLabel = new NameLabel(this, this.snapshot.you.name, this.player);
     // Only after this has physics moved the player for this frame, so nothing trails behind.
     const followPlayer = (_time: number, delta: number) => {
       this.moveCharacter(delta);
-      placeNameLabel(nameLabel, this.player);
+      this.nameLabel.follow(this.player);
     };
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, followPlayer);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
@@ -150,7 +178,10 @@ export class GameScene extends Phaser.Scene {
     this.inventoryPanel = new InventoryPanel(
       (itemId) => createItemIcon(this, itemId),
       {
-        onSelect: () => this.tileInput.cancel(),
+        onSelect: () => {
+          this.tileInput.cancel();
+          this.remotePlayers.showWrench(this.inventoryPanel.isWrenching);
+        },
         onEquip: (itemId, equipped) => {
           if (this.online) this.connection.equip(itemId, equipped);
         },
@@ -173,14 +204,26 @@ export class GameScene extends Phaser.Scene {
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => devTool.destroy());
     }
     this.connectionNotice = new ConnectionNotice();
+    this.toast = new Toast();
     const fullscreenButton = new FullscreenButton();
+    const menu = new GameMenu({
+      onRespawn: () => {
+        if (this.online && !this.respawning) this.die();
+      },
+      onExit: this.onLeave,
+    });
+    const friendsMenu = new FriendsMenu(this.friends);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      friendsMenu.destroy();
+      this.playerDialog?.close();
       zoom.destroy();
       this.tileInput.destroy();
       this.inventoryPanel.destroy();
       this.itemDialog?.close();
       fullscreenButton.destroy();
+      menu.destroy();
       this.connectionNotice.destroy();
+      this.toast.destroy();
     });
 
     this.controls = this.input.keyboard!.addKeys({
@@ -200,7 +243,11 @@ export class GameScene extends Phaser.Scene {
 
     this.showSnapshot(this.snapshot);
     this.connection.listen(this.createEvents());
-    hideLoadingScreen(this.game, () => this.sounds.playEntrance());
+    void this.friends.refresh();
+    hideLoadingScreen(this.game, () => {
+      this.sounds.playEntrance();
+      this.interactAt = this.time.now + ARRIVE_TIME;
+    });
   }
 
   update(_time: number, delta: number): void {
@@ -231,7 +278,9 @@ export class GameScene extends Phaser.Scene {
       right: right.isDown || d.isDown || !!touch?.right,
       jump: up.isDown || w.isDown || space.isDown || !!touch?.jump,
     };
-    if (this.player.applyInput(input, this.inventory.stats.walkSpeed)) this.sounds.play('jump');
+    const jump = this.player.applyInput(input, this.inventory.stats);
+    if (jump) this.sounds.play('jump');
+    if (jump === 'air') this.character.flap();
     if (this.world.restoreBlocks(this.time.now)) this.blockOverlay.drawCracks(this.world);
     // A release during a stutter only arrives after it, so don't count the whole
     // stutter as holding: a single tap would hit twice.
@@ -251,69 +300,133 @@ export class GameScene extends Phaser.Scene {
     this.connection.move(x, y, facing);
   }
 
-  /** Hits or places a block, depending on what is selected in the inventory. */
+  /** Hits, or places a block, depending on what is selected in the inventory. */
   private updateAction(heldTime: number): void {
     const reach = getReach(this.player.body);
     const blockId = this.inventoryPanel.selectedBlock;
     if (blockId === undefined) this.blockOverlay.hideReach();
     else this.blockOverlay.drawReach(reach, this.world);
 
-    const tile = this.tileInput.poll(heldTime);
-    if (!tile || !isInArea(reach, tile.x, tile.y)) return;
+    // The wrench is for other players only.
+    if (this.inventoryPanel.isWrenching) {
+      this.tileInput.cancel();
+      return;
+    }
+    const action = this.tileInput.poll(heldTime);
+    if (!action || !isInArea(reach, action.tile.x, action.tile.y)) return;
+    const { tile, isNewPress } = action;
 
     if (blockId === undefined) {
-      if (this.hit(tile)) this.tileInput.confirm(HIT_DELAY);
+      const standing = this.standingTile;
+      if (isNewPress && tile.x === standing.x && tile.y === standing.y && this.interact()) return;
+      this.hit(tile, true);
+      this.tileInput.confirm(HIT_DELAY);
     } else if (this.place(tile, blockId)) {
       this.tileInput.confirm(PLACE_DELAY);
     }
   }
 
-  /** The on-screen hit button always hits, whatever is selected in the inventory. */
+  /** The tile that the middle of the player is in. */
+  private get standingTile(): Tile {
+    const { x, y } = this.player.body.center;
+    return { x: Math.floor(x / TILE_SIZE), y: Math.floor(y / TILE_SIZE) };
+  }
+
+  /** Interacts with the block the player is standing at. Returns false if there is nothing to. */
+  private interact(): boolean {
+    const { x, y } = this.standingTile;
+    const block = this.world.getBlock(x, y);
+    if (!block?.interactive || this.time.now < this.interactAt) return false;
+    this.tileInput.cancel();
+    block.onInteract({ exit: this.onLeave });
+    return true;
+  }
+
+  /**
+   * The on-screen hit button always hits, whatever is selected in the inventory. A new press
+   * interacts with what the player is standing at instead, if possible.
+   */
   private updateHitButton(held: boolean, heldTime: number): void {
+    const isNewPress = held && !this.hitButtonHeld;
+    this.hitButtonHeld = held;
+    if (isNewPress && this.interact()) return;
     if (!held) {
       this.hitButtonWait = 0;
       return;
     }
     this.hitButtonWait -= heldTime;
     if (this.hitButtonWait > 0) return;
-    const tile = this.tileInFront();
-    if (tile && this.hit(tile)) this.hitButtonWait = HIT_DELAY;
+    // It is in front of them already, and they stay free to turn around while holding.
+    this.hit(this.tileInFront(), false);
+    this.hitButtonWait = HIT_DELAY;
   }
 
   /**
-   * The nearest tile straight ahead, within reach, with a solid block or a wall to
-   * hit. A tile's block goes first, then its wall, before moving one tile further.
+   * The nearest tile straight ahead, within reach, with another player, a solid block or a
+   * wall to hit. A tile's block goes first, then its wall, before moving one tile further.
+   * Without any, it is a player at the same spot, or else the air right in front.
    */
-  private tileInFront(): Tile | undefined {
+  private tileInFront(): Tile {
     const { body, facing } = this.player;
     const reach = getReach(body);
     const y = Math.floor(body.center.y / TILE_SIZE);
     const end = facing > 0 ? reach.right : reach.left;
-    for (let x = end - facing * (REACH - 1); x !== end + facing; x += facing) {
+    const start = end - facing * (REACH - 1);
+    for (let x = start; x !== end + facing; x += facing) {
+      if (this.remotePlayers.isAt(x, y)) return { x, y };
       const target = this.world.getHitTarget(x, y);
       // Not the main door, which would be in the way of what is behind it.
       if (target && (target.solid || target.layer === 'wall')) return { x, y };
     }
-    return undefined;
+    const own = this.standingTile.x;
+    return { x: this.remotePlayers.isAt(own, y) ? own : start, y };
   }
 
-  private hit({ x, y }: Tile): boolean {
-    const block = this.world.getHitTarget(x, y);
-    if (!block) return false;
+  /**
+   * Hits at a tile, whatever is there. `turn` is for a tile that was picked: they face that,
+   * also while walking the other way.
+   */
+  private hit({ x, y }: Tile, turn: boolean): void {
+    if (turn) this.player.faceColumn(x);
+    this.character.swing();
+    this.sounds.play('swing');
+    this.hitWind.blow({ x, y }, this.player, this.player.facing);
+    // Past the edge there is nothing for the server to know about.
+    if (!this.world.inBounds(x, y)) return;
 
     // Shown right away. The server does the same, and corrects this if it turned out differently.
-    const result = this.world.hit(x, y, this.inventory.stats.hitPower, this.time.now);
-    this.player.faceColumn(x);
-    this.character.swing();
-    this.showHit({ x, y }, result === 'broken');
-    this.sounds.play(result === 'broken' ? 'break' : 'hit');
-    if (result === 'broken') this.tiles.refresh(x, y);
-    if (result !== 'none') this.blockOverlay.drawCracks(this.world);
+    const block = this.world.getHitTarget(x, y);
+    if (!block?.solid && this.remotePlayers.isAt(x, y)) {
+      this.puff({ x, y });
+      this.sounds.play('shove');
+    } else if (block && mayHit(this.access, block)) {
+      this.hitBlock({ x, y });
+    } else if (block) {
+      this.sounds.play('clank');
+      this.toast.show(
+        this.access.role === 'visitor' ? this.lockedMessage : `Only ${this.access.owner} can remove the world lock.`,
+      );
+    }
 
     const answered = this.expectAnswer({ x, y });
     this.sendMove();
     this.connection.hit(x, y, (tile) => answered(() => tile));
-    return true;
+  }
+
+  private hitBlock({ x, y }: Tile): void {
+    const result = this.world.hit(x, y, this.inventory.stats.hitPower, this.time.now);
+    this.showHit({ x, y }, result === 'broken');
+    this.sounds.play(result === 'broken' ? 'break' : 'hit');
+    if (result === 'broken') this.tiles.refresh(x, y);
+    if (result !== 'none') this.blockOverlay.drawCracks(this.world);
+  }
+
+  /** Another player hitting at a tile, whatever is there. */
+  private showSwing(playerId: number, tile: Tile, facing: 1 | -1): void {
+    this.remotePlayers.swing(playerId);
+    const sprite = this.remotePlayers.getSprite(playerId);
+    if (sprite) this.hitWind.blow(tile, sprite, facing);
+    this.sounds.playFromOther('swing', (tile.x + 0.5) * TILE_SIZE, (tile.y + 0.5) * TILE_SIZE);
   }
 
   private askDrop(itemId: number): void {
@@ -359,6 +472,10 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  private get lockedMessage(): string {
+    return `This world belongs to ${this.access.owner}. You can't build here.`;
+  }
+
   /** Smoke over a tile: a big cloud for something breaking, a small one for the rest. */
   private puff({ x, y }: Tile, broken = false): void {
     this.hitSmoke.puff((x + 0.5) * TILE_SIZE, (y + 0.5) * TILE_SIZE, broken);
@@ -374,6 +491,10 @@ export class GameScene extends Phaser.Scene {
   private place({ x, y }: Tile, blockId: number): boolean {
     const block = getBlock(blockId);
     if (!block) return false;
+    if (!mayPlace(this.access, block)) {
+      this.toast.show(this.access.role === 'visitor' ? this.lockedMessage : 'This world already has a lock.');
+      return true;
+    }
     if (block.solid && (overlapsTile(this.player.body, x, y) || this.remotePlayers.isAt(x, y))) return false;
     if (this.inventory.count(blockId) === 0 || !this.world.place(x, y, blockId)) return false;
 
@@ -429,21 +550,39 @@ export class GameScene extends Phaser.Scene {
   private createEvents(): WorldEvents {
     return {
       tile: (tile, hit, playerId) => {
-        this.remotePlayers.swing(playerId);
         const soundX = (tile.x + 0.5) * TILE_SIZE;
         const soundY = (tile.y + 0.5) * TILE_SIZE;
         if (hit) {
+          this.showSwing(playerId, tile, this.remotePlayers.getFacing(playerId));
           const { blockId, wallId } = this.world.getTile(tile.x, tile.y);
           const broken = tile.blockId !== blockId || tile.wallId !== wallId;
           this.showHit(tile, broken);
           this.sounds.playFromOther(broken ? 'break' : 'hit', soundX, soundY);
         } else {
           // Someone else placed something here
+          this.remotePlayers.swing(playerId);
           this.puff(tile);
           this.sounds.playFromOther('place', soundX, soundY);
         }
         // Otherwise the answer that is still to come will be newer.
         if (!this.unanswered.has(`${tile.x},${tile.y}`)) this.showTile(tile);
+      },
+      playerSwung: (playerId, x, y, facing, shoved) => {
+        this.showSwing(playerId, { x, y }, facing);
+        if (shoved.length === 0) {
+          // Something is there, but it didn't change: they aren't allowed to.
+          if (this.world.getHitTarget(x, y)) {
+            this.sounds.playFromOther('clank', (x + 0.5) * TILE_SIZE, (y + 0.5) * TILE_SIZE);
+          }
+          return;
+        }
+        this.puff({ x, y });
+        if (!shoved.includes(this.playerId)) {
+          this.sounds.playFromOther('shove', (x + 0.5) * TILE_SIZE, (y + 0.5) * TILE_SIZE);
+        } else if (this.online && !this.respawning) {
+          this.sounds.play('shove');
+          this.player.shove(facing);
+        }
       },
       itemDropped: (item, playerId) => {
         this.droppedItems.add(item);
@@ -458,6 +597,12 @@ export class GameScene extends Phaser.Scene {
         if (isMine) this.sounds.play('pickup');
         else if (target) this.sounds.playFromOther('pickup', target.x, target.y);
       },
+      access: (access) => {
+        this.showAccess(access);
+        if (access.owner === null) this.toast.show('The world lock is gone. Everyone can build here now.');
+        else if (access.role === 'owner') this.toast.show('This world is yours now!');
+        else this.toast.show(`${access.owner} locked this world.`);
+      },
       inventory: (stacks) => this.inventory.update(stacks),
       playerJoined: (player) => this.remotePlayers.add(player),
       playerLeft: (id) => this.remotePlayers.remove(id),
@@ -468,6 +613,11 @@ export class GameScene extends Phaser.Scene {
         if (sprite) this.sounds.playFromOther(died ? 'die' : 'hurt', sprite.x, sprite.y);
       },
       playersMoved: (players) => players.forEach((player) => this.remotePlayers.move(player)),
+      friendsChanged: (news) => {
+        void this.friends.refresh();
+        if (news?.type === 'requested') this.toast.show(`${news.username} sent you a friend request.`);
+        else if (news?.type === 'accepted') this.toast.show(`You and ${news.username} are friends now!`);
+      },
       moveTo: (x, y) => this.player.teleport({ x, y }),
       disconnected: () => this.setOnline(false),
       reconnected: (snapshot) => {
@@ -476,12 +626,14 @@ export class GameScene extends Phaser.Scene {
         this.showSnapshot(snapshot);
         this.player.teleport(snapshot.you);
         this.setOnline(true);
+        // There may have been news while the connection was lost.
+        void this.friends.refresh();
       },
     };
   }
 
   /** Makes everything as it is on the server, except where the player is. */
-  private showSnapshot({ world, damaged, you, players, inventory }: WorldSnapshot): void {
+  private showSnapshot({ world, damaged, you, players, inventory, access }: WorldSnapshot): void {
     world.blocks.forEach((blockId, index) => {
       const x = index % world.width;
       const y = Math.floor(index / world.width);
@@ -497,6 +649,14 @@ export class GameScene extends Phaser.Scene {
     this.playerId = you.id;
     this.remotePlayers.clear();
     for (const player of players) this.remotePlayers.add(player);
+    this.showAccess(access);
+  }
+
+  /** What the player may do here, and whose name shows that the world is theirs. */
+  private showAccess(access: WorldAccess): void {
+    this.access = access;
+    this.nameLabel.showOwner(access.owner);
+    this.remotePlayers.setOwner(access.owner);
   }
 
   /** Without a connection the player is frozen, as nothing they do would count. */
@@ -565,6 +725,7 @@ export class GameScene extends Phaser.Scene {
     this.health.restore();
     this.tileInput.cancel();
     this.player.teleport(standingIn(this.world.spawn));
+    this.interactAt = this.time.now + ARRIVE_TIME;
   }
 
   private tileAt(canvasX: number, canvasY: number): Tile {

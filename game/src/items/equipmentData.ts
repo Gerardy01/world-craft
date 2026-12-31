@@ -9,6 +9,7 @@ export type EquipmentSlot =
   | 'clothes'
   | 'pants'
   | 'shoes'
+  | 'back'
   | 'hand';
 
 /** What a character is made of. Left and right are its own, facing right the left is at the back. */
@@ -35,13 +36,19 @@ export interface WornEquipmentData extends BaseEquipmentData {
   slot: Exclude<EquipmentSlot, 'hand'>;
   /** For a closed hat: hair above this row of the head's image is under it, so not shown. */
   hidesHairAbove?: number;
+  /** For something on the back: it hangs and blows behind the player, instead of flapping like wings. */
+  hangs?: boolean;
 }
 
 /** The settings of an item to equip, as written in EQUIPMENT_DATA. */
 export type EquipmentData = HeldEquipmentData | WornEquipmentData;
 
-/** What a sprite of something worn goes on. 'behind' is for hair: it moves with the head, but behind the whole player. */
-export type WornSprite = BodyPart | 'behind';
+/**
+ * What a sprite of something worn goes on. 'behind' is for hair: it moves with the head, but behind the whole player.
+ * 'back' moves with the body, also behind all of it, and can flap. 'farBack' is the wing on the other side,
+ * smaller and mirrored: it spreads to the right.
+ */
+export type WornSprite = BodyPart | 'behind' | 'back' | 'farBack';
 
 /**
  * The PNG of something to wear is a row of cells of this size, in pixels. The first has its
@@ -61,7 +68,13 @@ export const WORN_SPRITES: Record<WornEquipmentData['slot'], readonly WornSprite
   clothes: ['body', 'rightHand', 'leftHand'],
   pants: ['body', 'rightFoot', 'leftFoot'],
   shoes: ['rightFoot', 'leftFoot'],
+  back: ['back', 'farBack', 'body'],
 };
+
+/** The pixel of a 'back' sprite's cell that sits on the back of the player, and that it turns around. */
+export const BACK_ROOT = { x: 40, y: 30 };
+/** Same for a 'farBack' sprite. */
+export const FAR_BACK_ROOT = { x: 24, y: 30 };
 
 /** The top left of a body part's own sprite is this far into the cells of what is worn on it, in pixels. */
 export const WORN_MARGIN = 12;
@@ -203,5 +216,27 @@ export const EQUIPMENT_DATA = {
     slot: 'face',
     bonus: {},
     image: 'items/spiral-glasses.png',
+  },
+  wings: {
+    id: 1019,
+    name: 'wings',
+    slot: 'back',
+    bonus: { airJumps: 1 },
+    image: 'items/wings.png',
+  },
+  angelWings: {
+    id: 1020,
+    name: 'angel wings',
+    slot: 'back',
+    bonus: { airJumps: 1 },
+    image: 'items/angel-wings.png',
+  },
+  cape: {
+    id: 1021,
+    name: 'cape',
+    slot: 'back',
+    bonus: { airJumps: 1 },
+    image: 'items/cape.png',
+    hangs: true,
   },
 } satisfies Record<string, EquipmentData>;

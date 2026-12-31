@@ -56,10 +56,19 @@ export class DroppedItems {
     );
   }
 
-  /** Removes and returns the items touching a body (in pixels). */
-  pickUp(body: TileArea): DroppedItem[] {
-    const touched = this.inArea(body);
-    if (touched.length > 0) this.items = this.items.filter((item) => !touched.includes(item));
-    return touched;
+  /**
+   * Takes from the items touching a body (in pixels). `take` is given each of those, and returns how
+   * many of it were taken. What is left stays where it is. Returns the ids of the items that something
+   * was taken from, each with what is `left` of it, if anything.
+   */
+  pickUp(body: TileArea, take: (item: DroppedItem) => number): { id: number; left?: DroppedItem }[] {
+    return this.inArea(body).flatMap((item) => {
+      const taken = take(item);
+      if (taken === 0) return [];
+      // A new one instead of a change to it, as it may be in the middle of being saved
+      const left = taken < item.count ? { ...item, count: item.count - taken } : undefined;
+      this.items = this.items.flatMap((other) => (other !== item ? [other] : left ? [left] : []));
+      return [{ id: item.id, left }];
+    });
   }
 }

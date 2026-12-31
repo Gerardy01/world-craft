@@ -22,12 +22,13 @@ export const BLOCK_DATA = {
     smartTile: 'blocks/bedrock.png',
     color: { base: '#3c3c44', edge: '#26262c' },
   },
-  /** The entrance to the world: players spawn in it, so it can't be solid or broken. */
+  /** The entrance to the world, and the way out: players spawn in it, so it can't be solid or broken. */
   mainDoor: {
     id: 3,
     name: 'main door',
     hitPoints: null,
     solid: false,
+    behaviors: [{ type: 'exit' }],
     image: 'blocks/main-door.png',
     color: { base: '#e9d8a6', edge: '#7a4a1e' },
   },
@@ -53,5 +54,13 @@ export const BLOCK_DATA = {
     layer: 'wall',
     smartTile: 'blocks/soil-wall.png',
     color: { base: '#553a24', edge: '#452e1b' },
+  },
+  worldLock: {
+    id: 7,
+    name: 'world lock',
+    hitPoints: 15,
+    locksWorld: true,
+    image: 'blocks/world-lock.png',
+    color: { base: '#facc3a', edge: '#4a2c0a' },
   },
 } satisfies Record<string, BlockData>;

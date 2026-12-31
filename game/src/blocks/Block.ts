@@ -1,5 +1,5 @@
 import { BLOCK_RESTORE_TIME } from '../config';
-import { createBehavior, type BehaviorData, type BlockBehavior, type Touch } from './behaviors';
+import { createBehavior, type BehaviorData, type BlockBehavior, type InteractingPlayer, type Touch } from './behaviors';
 
 /** 'wall' blocks are the background: behind the normal blocks, and never in anyone's way. */
 export type BlockLayer = 'block' | 'wall';
@@ -16,6 +16,8 @@ export interface BlockData {
   layer?: BlockLayer;
   /** Whether players collide with the block. Defaults to true, except for walls. */
   solid?: boolean;
+  /** Whether placing it makes the world the player's own, see world/access.ts. Defaults to false. */
+  locksWorld?: boolean;
   /** What the block does to players. Defaults to nothing. */
   behaviors?: BehaviorData[];
   /** PNG in the `public` folder, e.g. 'blocks/dirt.png'. */
@@ -37,6 +39,7 @@ export class Block {
   readonly restoreTime: number;
   readonly layer: BlockLayer;
   readonly solid: boolean;
+  readonly locksWorld: boolean;
   readonly image?: string;
   readonly smartTile?: string;
   readonly color?: { base: string; edge: string };
@@ -49,6 +52,7 @@ export class Block {
     this.restoreTime = data.restoreTime ?? BLOCK_RESTORE_TIME;
     this.layer = data.layer ?? 'block';
     this.solid = data.solid ?? this.layer === 'block';
+    this.locksWorld = data.locksWorld ?? false;
     this.image = data.image;
     this.smartTile = data.smartTile;
     this.color = data.color;
@@ -57,6 +61,15 @@ export class Block {
 
   get breakable(): boolean {
     return Number.isFinite(this.hitPoints);
+  }
+
+  /** Whether there is something to interact with. */
+  get interactive(): boolean {
+    return this.behaviors.some((behavior) => behavior.onInteract);
+  }
+
+  onInteract(player: InteractingPlayer): void {
+    for (const behavior of this.behaviors) behavior.onInteract?.(player);
   }
 
   onTouch(touch: Touch): void {

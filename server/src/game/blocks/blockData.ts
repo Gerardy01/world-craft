@@ -14,4 +14,6 @@ export const BLOCK_DATA = {
   rock: { id: 4, name: 'rock', hitPoints: 7 },
   lava: { id: 5, name: 'lava', hitPoints: 4 },
   soilWall: { id: 6, name: 'soil wall', hitPoints: 4, layer: 'wall' },
+  /** Back to its owner when it breaks, so that nobody else can take it */
+  worldLock: { id: 7, name: 'world lock', hitPoints: 15, locksWorld: true, drop: { mode: 'inventory' } },
 } satisfies Record<string, BlockData>;

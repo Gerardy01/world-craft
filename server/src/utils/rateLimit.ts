@@ -30,3 +30,8 @@ export const forgotPasswordEmailLimiter = createLimiter(60 * MINUTE, 5, {
   keyGenerator: (req) => req.body.email,
 });
 export const createAccountLimiter = createLimiter(60 * MINUTE, 5);
+
+// Per account: someone who is declined may ask again, but not all the time. After `authenticate`.
+export const friendRequestLimiter = createLimiter(5 * MINUTE, 60, {
+  keyGenerator: (req) => req.user!.accountId,
+});

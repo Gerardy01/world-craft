@@ -1,3 +1,4 @@
+import { MAX_ITEM_COUNT } from '@/game/config';
 import { getEquipment, getStats } from '@/game/items/items';
 import type { PlayerStats } from '@/game/items/stats';
 import type { ItemStack } from '@/game/protocol';
@@ -47,11 +48,15 @@ export class PlayerInventory {
     return true;
   }
 
-  add(itemId: number, count: number): void {
+  /** Adds as many as there is room for, and returns how many that was */
+  add(itemId: number, count: number): number {
+    const added = Math.max(Math.min(count, MAX_ITEM_COUNT - this.count(itemId)), 0);
+    if (added === 0) return 0;
     const stack = this.items.find((other) => other.itemId === itemId);
-    if (stack) stack.count += count;
-    else this.items.push({ itemId, count, equipped: false });
+    if (stack) stack.count += added;
+    else this.items.push({ itemId, count: added, equipped: false });
     this.dirty = true;
+    return added;
   }
 
   /** Returns false, changing nothing, if there are not enough items */

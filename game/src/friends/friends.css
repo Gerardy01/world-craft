@@ -1,0 +1,170 @@
+/* Next to the menu button. */
+.friends-control {
+  --size: 44px;
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  left: calc(68px + env(safe-area-inset-left));
+}
+
+.friends-control .hud-button {
+  display: block;
+}
+
+/* Beside the button and not in it, which is see-through. */
+.friends-badge {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #e0352b;
+  color: #fff;
+  font: bold 12px/20px system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+
+.friends-badge[hidden] {
+  display: none;
+}
+
+.friend-dialog {
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 32px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 16px;
+  border: 0;
+  border-radius: 14px;
+  background: rgb(16 24 38 / 0.95);
+  color: #fff;
+  font: 16px/1.4 system-ui, sans-serif;
+}
+
+.friend-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.friend-dialog::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+
+.friend-dialog h2,
+.friend-dialog h3,
+.friend-dialog p,
+.friend-dialog ul {
+  margin: 0;
+  padding: 0;
+}
+
+.friend-dialog h2 {
+  font-size: 19px;
+  text-align: center;
+}
+
+.friend-dialog h3 {
+  color: #cfe8f5;
+  font-size: 14px;
+}
+
+/* The only part that scrolls, so that Back always stays in sight. */
+.friend-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.friend-content > * {
+  flex-shrink: 0;
+}
+
+.friend-dialog li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 0;
+  border-top: 1px solid rgb(255 255 255 / 0.15);
+}
+
+.friend-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: bold;
+}
+
+.friend-name small,
+.friend-note {
+  display: block;
+  color: #cfe8f5;
+  font-size: 13px;
+  font-weight: normal;
+}
+
+.friend-problem {
+  color: #ffb3a8;
+  font-size: 14px;
+}
+
+.friend-problem:empty {
+  display: none;
+}
+
+.friend-dialog button {
+  flex-shrink: 0;
+  height: 46px;
+  padding: 0 12px;
+  border: 2px solid rgb(255 255 255 / 0.5);
+  border-radius: 8px;
+  background: none;
+  color: #fff;
+  font: bold 16px system-ui, sans-serif;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.friend-dialog button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+
+.friend-dialog button:disabled {
+  opacity: 0.5;
+}
+
+.friend-dialog .friend-main {
+  border: 0;
+  background: #ffd23f;
+  color: #2b2008;
+}
+
+/* For what can't simply be undone */
+.friend-dialog .friend-danger {
+  border: 0;
+  background: #d8432f;
+}
+
+.friend-answer {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.friend-content > .friend-answer button {
+  flex: 1;
+}
+
+.friend-dialog li button {
+  height: 38px;
+  padding: 0 10px;
+  font-size: 14px;
+}

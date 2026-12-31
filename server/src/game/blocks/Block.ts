@@ -27,6 +27,8 @@ export interface BlockData {
   layer?: BlockLayer;
   /** Whether players collide with the block. Defaults to true, except for walls. */
   solid?: boolean;
+  /** Whether placing it makes the world the player's own, see world/access.ts. Defaults to false. */
+  locksWorld?: boolean;
   /** Defaults to one of the block itself, floating. */
   drop?: Partial<Drop>;
 }
@@ -42,6 +44,7 @@ export class Block {
   readonly restoreTime: number;
   readonly layer: BlockLayer;
   readonly solid: boolean;
+  readonly locksWorld: boolean;
   readonly drop: Drop;
 
   constructor(data: BlockData) {
@@ -51,6 +54,7 @@ export class Block {
     this.restoreTime = data.restoreTime ?? BLOCK_RESTORE_TIME;
     this.layer = data.layer ?? 'block';
     this.solid = data.solid ?? this.layer === 'block';
+    this.locksWorld = data.locksWorld ?? false;
     this.drop = { itemId: data.id, count: 1, mode: 'floating', ...data.drop };
   }
 

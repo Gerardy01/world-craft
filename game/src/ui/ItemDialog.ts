@@ -1,4 +1,5 @@
 import './itemDialog.css';
+import { openModal } from './modal';
 
 /** A second tap this soon after the first, in ms, was not meant to agree to the warning. */
 const DOUBLE_TAP_TIME = 500;
@@ -48,7 +49,8 @@ export class ItemDialog {
     this.input.autocomplete = 'off';
     this.input.enterKeyHint = 'done';
     this.input.ariaLabel = 'How many';
-    this.input.value = '1';
+    // All of them to begin with, but only one of what can't be undone.
+    this.input.value = String(warning ? 1 : options.getMax());
     const less = createButton('−', 'item-dialog-step', () => this.setAmount(this.amount - 1));
     less.ariaLabel = 'One less';
     const more = createButton('+', 'item-dialog-step', () => this.setAmount(this.amount + 1));
@@ -72,7 +74,7 @@ export class ItemDialog {
     this.showHint();
     this.listen(form);
 
-    this.dialog.showModal();
+    openModal(this.dialog, () => this.close(), this.listeners.signal);
     // On a phone that would bring up the keyboard, over half of the game.
     if (matchMedia('(pointer: fine)').matches) this.input.select();
     else this.submitButton.focus();
@@ -105,10 +107,6 @@ export class ItemDialog {
 
   private listen(form: HTMLFormElement): void {
     const { signal } = this.listeners;
-    // Letters and digits are also keys of the game, whichever part of the page they are typed in.
-    window.addEventListener('keydown', (e) => e.stopImmediatePropagation(), { signal, capture: true });
-    // With the Escape key or a phone's back button
-    this.dialog.addEventListener('close', () => this.close(), { signal });
     this.input.addEventListener(
       'input',
       () => {

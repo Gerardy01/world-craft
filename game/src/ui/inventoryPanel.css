@@ -32,6 +32,19 @@ body.inventory-dragging {
   padding: 0 8px;
   border-radius: 14px 14px 0 0;
   background: rgb(16 24 38 / 0.6);
+  transition: background-color 0.2s;
+}
+
+/* All the way down there is only the handle left, and the rest of the game is free to tap. */
+.inventory.put-away {
+  background: transparent;
+  pointer-events: none;
+}
+
+.inventory.put-away .inventory-handle {
+  width: 120px;
+  margin: 0 auto;
+  pointer-events: auto;
 }
 
 .inventory-handle {
@@ -54,6 +67,8 @@ body.inventory-dragging {
   margin: auto;
   border-radius: 3px;
   background: rgb(255 255 255 / 0.7);
+  /* Stands out against whatever is behind it. */
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
 }
 
 /* On either side of the handle, for the selected item. */
@@ -102,6 +117,28 @@ body.inventory-dragging {
 .inventory-trash {
   right: 10px;
   color: #ffb3a8;
+}
+
+/* Right above the item that was picked; placed by InventoryPanel. */
+.inventory-name {
+  position: absolute;
+  z-index: 1;
+  width: max-content;
+  padding: 1px 7px 2px;
+  /* Just over the edge of the slot, which leaves most of the buttons above it in sight. */
+  transform: translate(-50%, calc(-100% + 2px));
+  border-radius: 6px;
+  background: rgb(16 24 38 / 0.95);
+  color: #fff;
+  font: bold 12px/15px system-ui, sans-serif;
+  text-transform: capitalize;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+
+.inventory-name.visible {
+  opacity: 1;
 }
 
 .inventory-grid {

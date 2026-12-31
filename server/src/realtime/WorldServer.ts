@@ -1,4 +1,4 @@
-import type { KickReason, WorldSnapshot } from '@/game/protocol';
+import type { FriendNews, KickReason, WorldSnapshot } from '@/game/protocol';
 import { TokenBucket } from '@/realtime/limits';
 import { LoadingCache } from '@/realtime/LoadingCache';
 import { PlayerInventory } from '@/realtime/PlayerInventory';
@@ -40,8 +40,8 @@ export class WorldServer {
     private progressService: IProgressService
   ) {
     this.rooms = new LoadingCache(async (name) => {
-      const { id, data } = await worldService.getOrCreateWorld(name);
-      return new WorldRoom(id, data);
+      const { id, data, ownership } = await worldService.getOrCreateWorld(name);
+      return new WorldRoom(id, data, ownership);
     });
     this.inventories = new LoadingCache(
       async (accountId) => new PlayerInventory(accountId, await itemService.getItems(accountId))
@@ -108,6 +108,11 @@ export class WorldServer {
     socket.disconnect();
   }
 
+  /** Lets a player who is in a world know that their friends or requests are different now */
+  tellFriendsChanged(accountId: string, news: FriendNews | null): void {
+    this.visits.get(accountId)?.player.socket.emit('friendsChanged', news);
+  }
+
   /** Saves everything that changed, all or nothing: a block is never in both a world and someone's items. */
   private async save(): Promise<void> {
     this.saving ??= this.saveChanges().finally(() => {
@@ -121,7 +126,7 @@ export class WorldServer {
     const inventories = this.inventories.loaded().filter(({ dirty }) => dirty);
     if (rooms.length === 0 && inventories.length === 0) return;
 
-    const worlds = rooms.map((room) => ({ id: room.id, data: room.getData() }));
+    const worlds = rooms.map((room) => ({ id: room.id, data: room.getData(), ownership: room.ownership }));
     const items = inventories.map(({ accountId, stacks }) => ({ accountId, stacks }));
     // Before saving, as more may change in the meantime
     for (const changed of [...rooms, ...inventories]) changed.dirty = false;

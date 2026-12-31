@@ -5,7 +5,7 @@ import { getPlayerBox } from './world/playerBox';
 import { overlapsTile } from './world/reach';
 import { Character } from './entities/Character';
 import { toSpriteCentre } from './entities/Player';
-import { createNameLabel, placeNameLabel } from './NameLabel';
+import { NameLabel } from './NameLabel';
 
 /**
  * The others are shown where they were this long ago, in ms. Their positions arrive in
@@ -22,7 +22,7 @@ const JUMP_DISTANCE = 4 * TILE_SIZE;
 interface RemotePlayer {
   character: Character;
   facing: 1 | -1;
-  label: Phaser.GameObjects.Text;
+  label: NameLabel;
   /** Positions with when they arrived, oldest first. Never empty. */
   steps: { x: number; y: number; time: number }[];
 }
@@ -33,9 +33,15 @@ export class RemotePlayers {
   private readonly container: Phaser.GameObjects.Container;
   /** By player id. */
   private readonly players = new Map<number, RemotePlayer>();
+  /** Name of who locked the world, if anyone did. */
+  private owner: string | null = null;
+  private wrenchShown = false;
+  private readonly onWrench: (name: string) => void;
 
-  constructor(scene: Phaser.Scene) {
+  /** `onWrench` is for pressing the wrench beside someone's name. */
+  constructor(scene: Phaser.Scene, onWrench: (name: string) => void) {
     this.scene = scene;
+    this.onWrench = onWrench;
     this.container = scene.add.container();
   }
 
@@ -44,10 +50,22 @@ export class RemotePlayers {
     const centre = toSpriteCentre({ x, y });
     const character = new Character(this.scene, centre.x, centre.y);
     character.setEquipped(equipped);
-    const label = createNameLabel(this.scene, name);
-    placeNameLabel(label, centre);
-    this.container.add([character, label]);
+    const label = new NameLabel(this.scene, name, centre, () => this.onWrench(name));
+    label.showOwner(this.owner);
+    label.showWrench(this.wrenchShown);
+    this.container.add(character);
     this.players.set(id, { character, facing, label, steps: [{ x, y, time: performance.now() }] });
+  }
+
+  /** Whether there is a wrench beside every name. */
+  showWrench(shown: boolean): void {
+    this.wrenchShown = shown;
+    for (const { label } of this.players.values()) label.showWrench(shown);
+  }
+
+  setOwner(owner: string | null): void {
+    this.owner = owner;
+    for (const { label } of this.players.values()) label.showOwner(owner);
   }
 
   remove(id: number): void {
@@ -101,7 +119,7 @@ export class RemotePlayers {
         y: from.y + (to.y - from.y) * progress,
       });
       character.setPosition(x, y);
-      placeNameLabel(label, character);
+      label.follow(character);
 
       // In pixels per second, from one position to the next
       const time = Math.max(to.time - from.time, 1) / 1000;
@@ -116,6 +134,10 @@ export class RemotePlayers {
   /** Where a player is drawn. */
   getSprite(id: number): { x: number; y: number } | undefined {
     return this.players.get(id)?.character;
+  }
+
+  getFacing(id: number): 1 | -1 {
+    return this.players.get(id)?.facing ?? 1;
   }
 
   /** Whether anyone is in the way of a block at this tile. */

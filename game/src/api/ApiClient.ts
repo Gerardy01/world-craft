@@ -11,6 +11,26 @@ export interface SentCode {
   token: string;
 }
 
+export interface Friend {
+  /** Of their account. */
+  id: string;
+  username: string;
+}
+
+export interface FriendRequest extends Friend {
+  /** As in JSON: a date in ISO format. */
+  expiresAt: string;
+}
+
+/** Each with the name of the other player. */
+export interface FriendLists {
+  friends: Friend[];
+  /** Requests for this player to answer. */
+  received: FriendRequest[];
+  /** Requests of this player that weren't answered yet. */
+  sent: FriendRequest[];
+}
+
 /** What went wrong with a request. `message` is meant to be shown to the player. */
 export class ApiError extends Error {
   /** Code from the server, e.g. 'AUTH003', or 'NETWORK' if it can't be reached. */
@@ -42,6 +62,12 @@ const MESSAGES: Record<string, string> = {
   AUTH005: 'That took too long. Please start again.',
   ACCOUNT001: 'There already is an account with this email.',
   ACCOUNT003: 'This name is already taken.',
+  FRIEND001: 'You are friends already.',
+  FRIEND002: 'You already sent a request to this player.',
+  FRIEND003: 'This player has too many friend requests right now. Try again later.',
+  FRIEND004: 'This request has expired or was already answered.',
+  FRIEND008: 'You are no longer friends.',
+  FRIEND006: 'This player no longer exists.',
   WORLD001: 'A world name can only have letters and numbers, up to 24.',
   429: 'Too many tries. Please wait a few minutes.',
 };
@@ -123,6 +149,28 @@ export class ApiClient {
     });
     this.accessToken = data.accessToken;
     return data.account;
+  }
+
+  async getFriends(): Promise<FriendLists> {
+    return this.sendSignedIn('GET', '/friends');
+  }
+
+  /** Asks a player to be friends. Like the ones below, this returns how the lists are afterwards. */
+  async requestFriend(username: string): Promise<FriendLists> {
+    return this.sendSignedIn('POST', '/friends/request', { username });
+  }
+
+  /** `accountId` is of the player who asked. */
+  async acceptFriend(accountId: string): Promise<FriendLists> {
+    return this.sendSignedIn('POST', '/friends/accept', { accountId });
+  }
+
+  async declineFriend(accountId: string): Promise<FriendLists> {
+    return this.sendSignedIn('POST', '/friends/decline', { accountId });
+  }
+
+  async removeFriend(accountId: string): Promise<FriendLists> {
+    return this.sendSignedIn('POST', '/friends/remove', { accountId });
   }
 
   /** For the live connection. `renew` if the server didn't accept the last one. */

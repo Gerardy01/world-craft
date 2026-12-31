@@ -7,7 +7,9 @@ export interface PlayerStats {
    * so raise that limit before going above 2.
    */
   walkSpeed: number;
+  /** Jumps they can do in the air, after the one from the ground. */
+  airJumps: number;
 }
 
 /** A player without any equipment. */
-export const BASE_STATS: Readonly<PlayerStats> = { hitPower: 1, walkSpeed: 1 };
+export const BASE_STATS: Readonly<PlayerStats> = { hitPower: 1, walkSpeed: 1, airJumps: 0 };

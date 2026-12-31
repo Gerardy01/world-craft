@@ -56,6 +56,14 @@ export interface PlayerInfo extends PlayerPosition {
   equipped: number[];
 }
 
+/** Who a world belongs to, and what that means for this player. */
+export interface WorldAccess {
+  /** Name of the player who locked the world, or null if nobody did. */
+  owner: string | null;
+  /** A builder can change the world, but not its lock. Without an owner, everyone is one. */
+  role: 'owner' | 'builder' | 'visitor';
+}
+
 /** All there is to know when entering a world. After that, only changes are sent. */
 export interface WorldSnapshot {
   world: WorldData;
@@ -65,6 +73,7 @@ export interface WorldSnapshot {
   /** The others. */
   players: PlayerInfo[];
   inventory: ItemStack[];
+  access: WorldAccess;
   /** Whether this player may use the dev tool. */
   devTool: boolean;
 }
@@ -79,10 +88,17 @@ export interface PlaceResult {
 /** Why the server ended a player's visit. */
 export type KickReason = 'otherDevice' | 'passwordChanged';
 
+/** What another player did about being friends. */
+export interface FriendNews {
+  type: 'requested' | 'accepted';
+  username: string;
+}
+
 /** What the game can ask of the server. It answers through `done`, also if it refuses. */
 export interface ClientEvents {
   join(worldName: string, done: (result: JoinResult) => void): void;
   move(x: number, y: number, facing: 1 | -1): void;
+  /** Hits whatever is at a tile, which may be a player or nothing at all. */
   hit(x: number, y: number, done: (tile: TileState) => void): void;
   place(x: number, y: number, blockId: number, done: (result: PlaceResult) => void): void;
   /** Equips an item, or puts it away. The answer is an `inventory`. */
@@ -101,9 +117,16 @@ export interface ClientEvents {
 export interface ServerEvents {
   /** Another player changed a tile. `hit` says whether that was by hitting it. */
   tile(tile: TileState, hit: boolean, playerId: number): void;
+  /**
+   * Another player hit at a tile without changing it. Any players there, in `shoved`,
+   * are pushed the way that player was facing.
+   */
+  playerSwung(playerId: number, x: number, y: number, facing: 1 | -1, shoved: number[]): void;
   /** `playerId` is who dropped it, unless it came out of a block. */
   itemDropped(item: DroppedItem, playerId?: number): void;
   itemPickedUp(itemId: number, playerId: number): void;
+  /** The world was locked, or its lock was removed. */
+  access(access: WorldAccess): void;
   /** The player's own items. */
   inventory(stacks: ItemStack[]): void;
   playerJoined(player: PlayerInfo): void;
@@ -111,6 +134,8 @@ export interface ServerEvents {
   playerEquipped(playerId: number, equipped: number[]): void;
   playerHurt(playerId: number, died: boolean): void;
   playersMoved(players: PlayerPosition[]): void;
+  /** The player's friends or requests are different now. With null there is nothing to tell them about it. */
+  friendsChanged(news: FriendNews | null): void;
   /** The player has to be here: the server refused their last move. */
   moveTo(x: number, y: number): void;
   kicked(reason: KickReason): void;

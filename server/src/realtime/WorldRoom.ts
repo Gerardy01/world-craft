@@ -12,11 +12,13 @@ import type {
   WorldSnapshot,
 } from '@/game/protocol';
 import { type DroppedItem, DroppedItems } from '@/game/world/DroppedItems';
+import { mayHit, mayPlace } from '@/game/world/access';
 import { getDropTile } from '@/game/world/dropTile';
 import { getPlayerBox, standingIn } from '@/game/world/playerBox';
 import { getReach, isInArea, overlapsTile } from '@/game/world/reach';
 import { World } from '@/game/world/World';
 import { MovementLimit, TokenBucket } from '@/realtime/limits';
+import { getAccess, NO_OWNER, type WorldOwnership } from '@/realtime/WorldOwnership';
 import type { PlayerInventory } from '@/realtime/PlayerInventory';
 
 export type PlayerSocket = Socket<ClientEvents, ServerEvents>;
@@ -56,10 +58,15 @@ export class WorldRoom {
 
   constructor(
     readonly id: number,
-    private data: WorldData
+    private data: WorldData,
+    private owners: WorldOwnership
   ) {
     this.world = World.fromData(data);
     this.items = new DroppedItems(data.droppedItems);
+  }
+
+  get ownership(): WorldOwnership {
+    return this.owners;
   }
 
   get isEmpty(): boolean {
@@ -102,6 +109,7 @@ export class WorldRoom {
       you: toInfo(player),
       players: [...this.players.values()].filter((other) => other !== player).map(toInfo),
       inventory: player.inventory.stacks,
+      access: getAccess(this.owners, player.accountId),
       devTool: mayUseDevTool(player),
     };
   }
@@ -133,17 +141,27 @@ export class WorldRoom {
   hit(player: RoomPlayer, x: number, y: number): TileState {
     const now = Date.now();
     this.world.restoreBlocks(now);
+    if (!this.canReach(player, x, y) || !player.hits.take()) return this.world.getTile(x, y);
+
     const block = this.world.getHitTarget(x, y);
-    if (!block || !this.canReach(player, x, y) || !player.hits.take()) return this.world.getTile(x, y);
+    // Whoever is there takes the hit, rather than the wall behind them
+    const shoved = block?.solid ? [] : this.playersAt(x, y).filter((other) => other !== player);
+    if (!block || shoved.length > 0 || !mayHit(getAccess(this.owners, player.accountId), block)) {
+      const shovedIds = shoved.map(({ id }) => id);
+      this.broadcast((other) => other.emit('playerSwung', player.id, x, y, player.facing, shovedIds), player);
+      return this.world.getTile(x, y);
+    }
 
     const result = this.world.hit(x, y, player.inventory.stats.hitPower, now);
     const tile = this.world.getTile(x, y);
     this.broadcast((other) => other.emit('tile', tile, true, player.id), player);
     if (result === 'broken') {
       this.dirty = true;
+      if (block.locksWorld) this.setOwners(NO_OWNER);
       const { itemId, count, mode } = block.drop;
-      if (mode === 'inventory') this.give(player, itemId, count);
-      else this.dropItem(itemId, x, y, count);
+      // Whatever doesn't go into their items ends up on the ground
+      const given = mode === 'inventory' ? this.give(player, itemId, count) : 0;
+      if (given < count) this.dropItem(itemId, x, y, count - given);
     }
     return tile;
   }
@@ -155,6 +173,9 @@ export class WorldRoom {
       this.dirty = true;
       const tile = this.world.getTile(x, y);
       this.broadcast((other) => other.emit('tile', tile, false, player.id), player);
+      if (getBlock(blockId)?.locksWorld) {
+        this.setOwners({ admin: { id: player.accountId, name: player.name }, subAdminIds: [] });
+      }
     }
     return this.world.getTile(x, y);
   }
@@ -190,14 +211,14 @@ export class WorldRoom {
     if (item && mayUseDevTool(player) && player.changes.take()) this.give(player, itemId, item.count);
   }
 
-  /** Gives a player the items they are touching */
+  /** Gives a player the items they are touching, as far as they can carry more */
   pickUpItems(player: RoomPlayer): void {
-    const items = this.items.pickUp(getPlayerBox(player));
-    if (items.length === 0) return;
+    const picked = this.items.pickUp(getPlayerBox(player), ({ itemId, count }) => player.inventory.add(itemId, count));
+    if (picked.length === 0) return;
     this.dirty = true;
-    for (const item of items) {
-      player.inventory.add(item.itemId, item.count);
-      this.broadcast((other) => other.emit('itemPickedUp', item.id, player.id));
+    for (const { id, left } of picked) {
+      this.broadcast((other) => other.emit('itemPickedUp', id, player.id));
+      if (left) this.broadcast((other) => other.emit('itemDropped', left));
     }
     player.socket.emit('inventory', player.inventory.stacks);
   }
@@ -235,13 +256,27 @@ export class WorldRoom {
   private canPlace(player: RoomPlayer, x: number, y: number, blockId: number): boolean {
     const block = getBlock(blockId);
     if (!block || !this.canReach(player, x, y) || player.inventory.count(blockId) === 0) return false;
-    if (!block.solid) return true;
-    return ![...this.players.values()].some((other) => overlapsTile(getPlayerBox(other), x, y));
+    if (!mayPlace(getAccess(this.owners, player.accountId), block)) return false;
+    return !block.solid || this.playersAt(x, y).length === 0;
   }
 
-  private give(player: RoomPlayer, itemId: number, count: number): void {
-    player.inventory.add(itemId, count);
+  private playersAt(x: number, y: number): RoomPlayer[] {
+    return [...this.players.values()].filter((player) => overlapsTile(getPlayerBox(player), x, y));
+  }
+
+  private setOwners(owners: WorldOwnership): void {
+    this.owners = owners;
+    this.dirty = true;
+    for (const { socket, accountId } of this.players.values()) {
+      socket.emit('access', getAccess(owners, accountId));
+    }
+  }
+
+  /** Returns how many of them the player could take */
+  private give(player: RoomPlayer, itemId: number, count: number): number {
+    const added = player.inventory.add(itemId, count);
     player.socket.emit('inventory', player.inventory.stacks);
+    return added;
   }
 
   private dropItem(itemId: number, x: number, y: number, count: number): void {
@@ -262,7 +297,8 @@ export class WorldRoom {
 
   private announceDrop(item: DroppedItem, dropper?: RoomPlayer): void {
     this.dirty = true;
-    this.broadcast((other) => other.emit('itemDropped', item, dropper?.id));
+    // Not passing undefined, which would arrive as null
+    this.broadcast((other) => (dropper ? other.emit('itemDropped', item, dropper.id) : other.emit('itemDropped', item)));
     // It may land on someone who is standing still
     for (const player of this.players.values()) this.pickUpItems(player);
   }

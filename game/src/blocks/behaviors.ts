@@ -10,6 +10,12 @@ export interface TouchingPlayer {
   bounce(side: Side): void;
 }
 
+/** What a behavior can do to the player interacting with the block. */
+export interface InteractingPlayer {
+  /** Takes the player out of the world. */
+  exit(): void;
+}
+
 export interface Touch {
   player: TouchingPlayer;
   /** Side of the player's body touching the block. Undefined if inside a non-solid one. */
@@ -23,13 +29,16 @@ export interface Touch {
 export interface BlockBehavior {
   /** Called on every physics step for as long as the player touches the block. */
   onTouch?(touch: Touch): void;
+  /** Called when a player standing at the block presses hit. Instead of hitting something. */
+  onInteract?(player: InteractingPlayer): void;
 }
 
 /** A behavior as written in the block data. */
 export type BehaviorData =
   | { type: 'hurt'; damage: number }
   | { type: 'bounce' }
-  | { type: 'kill' };
+  | { type: 'kill' }
+  | { type: 'exit' };
 
 class HurtBehavior implements BlockBehavior {
   private readonly damage: number;
@@ -55,6 +64,12 @@ class KillBehavior implements BlockBehavior {
   }
 }
 
+class ExitBehavior implements BlockBehavior {
+  onInteract(player: InteractingPlayer): void {
+    player.exit();
+  }
+}
+
 /** Factory: turns behavior data into the object that does it. */
 export function createBehavior(data: BehaviorData): BlockBehavior {
   switch (data.type) {
@@ -64,5 +79,7 @@ export function createBehavior(data: BehaviorData): BlockBehavior {
       return new BounceBehavior();
     case 'kill':
       return new KillBehavior();
+    case 'exit':
+      return new ExitBehavior();
   }
 }

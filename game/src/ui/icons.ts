@@ -2,6 +2,8 @@
 // different on every phone.
 export const HIT_ICON =
   '<path d="M3 21 13 9l2.5 2.5L5 23zM9 3c5-1.5 10 .5 12 3s2.5 6 1 10c-1-4-3-6.5-5.5-8.5S12 4 9 3z"/>';
+export const WRENCH_ICON =
+  '<path d="M22.3 6.6a6.2 6.2 0 0 1-8.3 6l-7 7A2.6 2.6 0 0 1 3.3 16l7-7a6.2 6.2 0 0 1 8-7.6L14.7 5l.7 3.2 3.2.8 3.6-3.6c.1.4.1.8.1 1.2z"/>';
 export const DROP_ICON = '<path d="M10 3h4v8h5l-7 7-7-7h5zM4 19h16v2H4z"/>';
 export const TRASH_ICON =
   '<path d="M9 2h6l1 2h5v3H3V4h5zM5 9h14l-1 13H6zm4 2v9h2v-9zm4 0v9h2v-9z" fill-rule="evenodd"/>';

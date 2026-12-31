@@ -8,6 +8,7 @@ import {
   PLAYER_WALK_SPEED,
   TILE_SIZE,
 } from '../config';
+import type { PlayerStats } from '../items/stats';
 import type { Side } from '../world/reach';
 
 /** Speeds of being bounced: up off a floor, down off a ceiling. */
@@ -15,6 +16,11 @@ const BOUNCE_UP_SPEED = 360;
 const BOUNCE_DOWN_SPEED = 150;
 /** How long a bounce off a wall overrides walking, in ms. */
 const BOUNCE_SIDE_TIME = 200;
+/** Being shoved by another player: to the side, and up if they are standing. */
+const SHOVE_SIDE_SPEED = 220;
+const SHOVE_UP_SPEED = 120;
+/** How long a shove overrides walking, in ms. */
+const SHOVE_TIME = 150;
 /**
  * How long facing what was hit or placed overrides walking, in ms. Longer than the time
  * between hits while holding, so that it doesn't turn back and forth.
@@ -41,6 +47,8 @@ export class Player extends Phaser.GameObjects.Zone {
   /** Upward speed (negative) left in the current jump, even while against a ceiling. */
   private riseVelocity = 0;
   private wasJumpHeld = false;
+  /** Jumps done in the air since last standing on something. */
+  private airJumpsUsed = 0;
   /** Rising from a jump, as opposed to a bounce, which letting go doesn't stop. */
   private jumping = false;
   private walkBlockedUntil = 0;
@@ -68,8 +76,8 @@ export class Player extends Phaser.GameObjects.Zone {
     });
   }
 
-  /** `walkSpeed` is the one of their stats. Returns whether this started a jump. */
-  applyInput(input: PlayerInput, walkSpeed: number): boolean {
+  /** Returns whether this started a jump, and if so whether that was from the ground or in the air. */
+  applyInput(input: PlayerInput, { walkSpeed, airJumps }: PlayerStats): 'ground' | 'air' | undefined {
     const direction = Number(input.right) - Number(input.left);
     if (this.scene.time.now >= this.walkBlockedUntil) {
       this.body.setVelocityX(direction * PLAYER_WALK_SPEED * walkSpeed);
@@ -80,8 +88,11 @@ export class Player extends Phaser.GameObjects.Zone {
     const jumpPressed = input.jump && !this.wasJumpHeld;
     this.wasJumpHeld = input.jump;
 
-    const jumps = jumpPressed && this.body.blocked.down;
+    const onGround = this.body.blocked.down;
+    if (onGround) this.airJumpsUsed = 0;
+    const jumps = jumpPressed && (onGround || this.airJumpsUsed < airJumps);
     if (jumps) {
+      if (!onGround) this.airJumpsUsed++;
       this.body.setVelocityY(-PLAYER_JUMP_SPEED);
       this.riseVelocity = -PLAYER_JUMP_SPEED;
       this.jumping = true;
@@ -90,7 +101,8 @@ export class Player extends Phaser.GameObjects.Zone {
       this.body.setVelocityY(0);
       this.riseVelocity = 0;
     }
-    return jumps;
+    if (!jumps) return undefined;
+    return onGround ? 'ground' : 'air';
   }
 
   /**
@@ -107,6 +119,8 @@ export class Player extends Phaser.GameObjects.Zone {
   /** Throws the player off something they touched with the given side of their body. */
   bounce(side: Side): void {
     this.jumping = false;
+    // Thrown up off a floor counts as having stood on it
+    if (side === 'down') this.airJumpsUsed = 0;
     if (side === 'up') {
       this.body.setVelocityY(BOUNCE_DOWN_SPEED);
     } else {
@@ -119,6 +133,16 @@ export class Player extends Phaser.GameObjects.Zone {
     this.riseVelocity = Math.min(this.body.velocity.y, 0);
   }
 
+  /** Pushes the player to the right (1) or left (-1). */
+  shove(direction: 1 | -1): void {
+    this.body.setVelocityX(direction * SHOVE_SIDE_SPEED);
+    this.walkBlockedUntil = this.scene.time.now + SHOVE_TIME;
+    if (!this.body.blocked.down) return;
+    this.jumping = false;
+    this.body.setVelocityY(-SHOVE_UP_SPEED);
+    this.riseVelocity = -SHOVE_UP_SPEED;
+  }
+
   /** Puts the player somewhere else, standing still. The position is the top left of their collision box. */
   teleport(position: { x: number; y: number }): void {
     const { x, y } = toSpriteCentre(position);
@@ -126,6 +150,7 @@ export class Player extends Phaser.GameObjects.Zone {
     this.riseVelocity = 0;
     this.jumping = false;
     this.walkBlockedUntil = 0;
+    this.airJumpsUsed = 0;
   }
 
   /**
