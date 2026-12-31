@@ -1,11 +1,11 @@
 import type { BlockData } from './Block';
 
 /**
- * Every block in the game. Only plain values that JSON could hold too, so that a
- * server can share this. See BlockData for what each setting does.
+ * Every block in the game. See BlockData for what each setting does. The server has the
+ * rules of the same blocks in server/src/game/blocks/blockData.ts, and there also what they
+ * drop: a new block, or other hit points, go in both.
  *
- * Ids will end up in saved worlds and network messages: never reuse or renumber
- * them. 0 is taken by air.
+ * Ids are in saved worlds: never reuse or renumber them. 0 is taken by air.
  */
 export const BLOCK_DATA = {
   dirt: {

@@ -34,5 +34,7 @@ export default defineConfig({
     strictPort: true,
     // Vite rejects unknown hostnames; this allows Tailscale MagicDNS names.
     allowedHosts: ['.ts.net'],
+    // The game's server, see ../server. Passes the player's IP on, for its rate limits.
+    proxy: { '/api': { target: 'http://127.0.0.1:5002', xfwd: true, ws: true } },
   },
 });

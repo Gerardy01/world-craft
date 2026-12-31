@@ -38,8 +38,11 @@ export class BlockOverlay {
   drawCracks(world: World): void {
     this.cracks.removeAll(true);
     for (const { x, y, damage, block } of world.damagedTiles()) {
-      // The last stage is for blocks that break with the next hit.
-      const stage = Math.ceil((damage / (block.hitPoints - 1)) * CRACK_KEYS.length);
+      // The last stage is for blocks that break with the next hit, even with bare hands.
+      const stage = Math.min(
+        Math.ceil((damage / (block.hitPoints - 1)) * CRACK_KEYS.length),
+        CRACK_KEYS.length,
+      );
       this.cracks.add(
         this.scene.make
           .image({ x: x * TILE_SIZE, y: y * TILE_SIZE, key: CRACK_KEYS[stage - 1] }, false)

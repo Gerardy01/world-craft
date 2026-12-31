@@ -1,0 +1,17 @@
+import type { BlockData } from '@/game/blocks/Block';
+
+/**
+ * The rules of every block. How blocks look and what touching them does is up to the game,
+ * in game/src/blocks/blockData.ts. A new block, or other hit points, go in both.
+ *
+ * Ids are in saved worlds: never reuse or renumber them. 0 is taken by air.
+ */
+export const BLOCK_DATA = {
+  dirt: { id: 1, name: 'dirt', hitPoints: 4 },
+  bedrock: { id: 2, name: 'bedrock', hitPoints: null },
+  /** The entrance to the world: players spawn in it, so it can't be solid or broken */
+  mainDoor: { id: 3, name: 'main door', hitPoints: null, solid: false },
+  rock: { id: 4, name: 'rock', hitPoints: 7 },
+  lava: { id: 5, name: 'lava', hitPoints: 4 },
+  soilWall: { id: 6, name: 'soil wall', hitPoints: 4, layer: 'wall' },
+} satisfies Record<string, BlockData>;

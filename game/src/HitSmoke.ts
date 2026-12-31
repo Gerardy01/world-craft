@@ -13,7 +13,7 @@ export function loadHitSmoke(scene: Phaser.Scene): void {
   scene.load.spritesheet(SMOKE, SMOKE, { frameWidth: FRAME_SIZE, frameHeight: FRAME_SIZE });
 }
 
-/** Small puffs of smoke that come off a block when it is hit. */
+/** Small puffs of smoke that come off a block when it is hit or placed. */
 export class HitSmoke {
   private readonly emitter: Phaser.GameObjects.Particles.ParticleEmitter;
 

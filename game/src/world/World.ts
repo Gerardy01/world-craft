@@ -1,17 +1,8 @@
-import { AIR, BLOCKS, getBlock } from '../blocks/blocks';
+import { AIR, getBlock } from '../blocks/blocks';
 import type { Block } from '../blocks/Block';
-import {
-  BEDROCK_LAYERS,
-  DIRT_LAYERS,
-  LAVA_CHANCE,
-  LAVA_LAYERS,
-  ROCK_CHANCE,
-  TILE_SIZE,
-  WORLD_HEIGHT,
-  WORLD_WIDTH,
-} from '../config';
+import { TILE_SIZE } from '../config';
 import type { Side, TileArea } from './reach';
-import type { WorldData } from './WorldStore';
+import type { TileState, WorldData } from '../net/protocol';
 
 export type HitResult = 'none' | 'damaged' | 'broken';
 
@@ -23,7 +14,8 @@ export interface DamagedTile {
 }
 
 /**
- * The tile grid: a layer of blocks, and a layer of walls behind it. Pure data with no Phaser dependency, so a server can run it too.
+ * The tile grid: a layer of blocks, and a layer of walls behind it. Pure data. The server
+ * has its own, that works the same and has the last word.
  * Coordinates are in tiles, with (0, 0) at the top left.
  */
 export class World {
@@ -34,10 +26,10 @@ export class World {
   private readonly tiles: Uint16Array;
   private readonly walls: Uint16Array;
   /**
-   * Hits taken and time of the last one, by tile index. Only damaged tiles have an
+   * Hit points lost and time of the last hit, by tile index. Only damaged tiles have an
    * entry. One per tile is enough, as only its front-most block can be hit.
    */
-  private readonly damage = new Map<number, { hits: number; lastHitAt: number }>();
+  private readonly damage = new Map<number, { amount: number; lastHitAt: number }>();
 
   constructor(width: number, height: number) {
     this.width = width;
@@ -46,35 +38,7 @@ export class World {
     this.walls = new Uint16Array(width * height).fill(AIR);
   }
 
-  /**
-   * Flat world: bedrock at the bottom, dirt on top of it, air above. Rocks are spread
-   * through the dirt below the surface, and its lowest layers are mostly lava. All of that has
-   * soil wall behind it. The main door is standing on the surface in a random column. The door has bedrock under it,
-   * so that the ground there can't be dug away.
-   */
-  static generate(): World {
-    const world = new World(WORLD_WIDTH, WORLD_HEIGHT);
-    const bedrockTop = WORLD_HEIGHT - BEDROCK_LAYERS;
-    const dirtTop = bedrockTop - DIRT_LAYERS;
-
-    for (let y = dirtTop; y < WORLD_HEIGHT; y++) {
-      for (let x = 0; x < WORLD_WIDTH; x++) {
-        let block = BLOCKS.dirt;
-        if (y >= bedrockTop) block = BLOCKS.bedrock;
-        else if (y >= bedrockTop - LAVA_LAYERS && Math.random() < LAVA_CHANCE) block = BLOCKS.lava;
-        else if (y > dirtTop && Math.random() < ROCK_CHANCE) block = BLOCKS.rock;
-        world.setBlockId(x, y, block.id);
-        if (y < bedrockTop) world.setWallId(x, y, BLOCKS.soilWall.id);
-      }
-    }
-
-    world.spawn = { x: Math.floor(Math.random() * WORLD_WIDTH), y: dirtTop - 1 };
-    world.setBlockId(world.spawn.x, world.spawn.y, BLOCKS.mainDoor.id);
-    world.setBlockId(world.spawn.x, world.spawn.y + 1, BLOCKS.bedrock.id);
-    return world;
-  }
-
-  static fromData({ width, height, spawn, blocks, walls }: WorldData): World {
+  static fromData({ width, height, spawn, blocks, walls }: Omit<WorldData, 'name' | 'droppedItems'>): World {
     const world = new World(width, height);
     world.spawn = { ...spawn };
     world.tiles.set(blocks);
@@ -82,9 +46,23 @@ export class World {
     return world;
   }
 
-  toData(): Omit<WorldData, 'droppedItems'> {
-    const { width, height, spawn } = this;
-    return { width, height, spawn, blocks: [...this.tiles], walls: [...this.walls] };
+  getTile(x: number, y: number): TileState {
+    const damage = this.damage.get(y * this.width + x)?.amount ?? 0;
+    return { x, y, blockId: this.getBlockId(x, y), wallId: this.getWallId(x, y), damage };
+  }
+
+  /** Makes a tile what it is elsewhere. `now` is as for `hit`. Returns whether its block or wall changed. */
+  setTile({ x, y, blockId, wallId, damage }: TileState, now: number): boolean {
+    const changed = this.getBlockId(x, y) !== blockId || this.getWallId(x, y) !== wallId;
+    if (changed) {
+      this.setBlockId(x, y, blockId);
+      this.setWallId(x, y, wallId);
+    }
+    const index = y * this.width + x;
+    if (damage === 0) this.damage.delete(index);
+    // Keeps the time of the last hit if this only confirms what was known already.
+    else if (this.damage.get(index)?.amount !== damage) this.damage.set(index, { amount: damage, lastHitAt: now });
+    return changed;
   }
 
   inBounds(x: number, y: number): boolean {
@@ -161,20 +139,21 @@ export class World {
   }
 
   /**
-   * Hits a tile's `getHitTarget` once. That turns to air when it runs out of hit points.
+   * Hits a tile's `getHitTarget` once, taking `power` hit points. It turns to air when it runs out of those.
    * `now` is in ms, on the same clock as for `restoreBlocks`.
    */
-  hit(x: number, y: number, now: number): HitResult {
+  hit(x: number, y: number, power: number, now: number): HitResult {
     const block = this.getHitTarget(x, y);
     if (!block?.breakable) return 'none';
 
     const index = y * this.width + x;
-    const hits = (this.damage.get(index)?.hits ?? 0) + 1;
-    if (hits >= block.hitPoints) {
+    // Rounded, as 5 times 1.4 should be 7 and not a tiny bit less.
+    const amount = Math.round(((this.damage.get(index)?.amount ?? 0) + power) * 1000) / 1000;
+    if (amount >= block.hitPoints) {
       this.setId(block.layer === 'wall' ? this.walls : this.tiles, x, y, AIR);
       return 'broken';
     }
-    this.damage.set(index, { hits, lastHitAt: now });
+    this.damage.set(index, { amount, lastHitAt: now });
     return 'damaged';
   }
 
@@ -203,10 +182,10 @@ export class World {
   }
 
   damagedTiles(): DamagedTile[] {
-    return [...this.damage].map(([index, { hits }]) => {
+    return [...this.damage].map(([index, { amount }]) => {
       const x = index % this.width;
       const y = Math.floor(index / this.width);
-      return { x, y, damage: hits, block: this.getHitTarget(x, y)! };
+      return { x, y, damage: amount, block: this.getHitTarget(x, y)! };
     });
   }
 }

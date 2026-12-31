@@ -4,7 +4,8 @@
 
 .touch-group {
   position: fixed;
-  bottom: calc(20px + env(safe-area-inset-bottom));
+  /* Just above the inventory, moving along when that is pulled up. */
+  bottom: calc(12px + var(--inventory-height));
   display: flex;
   gap: 16px;
 }

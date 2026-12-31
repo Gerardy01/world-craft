@@ -5,32 +5,18 @@ import type { SmartTileSprites } from './smartTile';
 /** 'wall' blocks are the background: behind the normal blocks, and never in anyone's way. */
 export type BlockLayer = 'block' | 'wall';
 
-/**
- * What happens to a block's item when it breaks: it floats in the world until someone
- * picks it up, or goes straight to the inventory of the player who broke it.
- */
-export type DropMode = 'floating' | 'inventory';
-
-export interface Drop {
-  itemId: number;
-  count: number;
-  mode: DropMode;
-}
-
 /** The settings of a block, as written in blockData.ts. */
 export interface BlockData {
   id: number;
   name: string;
-  /** Hits needed to break the block, or null if it is unbreakable. */
+  /** Hits with bare hands needed to break the block, or null if it is unbreakable. */
   hitPoints: number | null;
-  /** Time after the last hit until the block is whole again, in ms. Has a shared default. */
+  /** Time after the last hit until the block is whole again, in ms. Has a default. */
   restoreTime?: number;
   /** Defaults to 'block'. */
   layer?: BlockLayer;
   /** Whether players collide with the block. Defaults to true, except for walls. */
   solid?: boolean;
-  /** Defaults to one of the block itself, floating. */
-  drop?: Partial<Drop>;
   /** What the block does to players. Defaults to nothing. */
   behaviors?: BehaviorData[];
   /** PNG in the `public` folder, e.g. 'blocks/dirt.png'. */
@@ -52,7 +38,6 @@ export class Block {
   readonly restoreTime: number;
   readonly layer: BlockLayer;
   readonly solid: boolean;
-  readonly drop: Drop;
   readonly image?: string;
   readonly smartTile?: SmartTileSprites;
   readonly color?: { base: string; edge: string };
@@ -65,7 +50,6 @@ export class Block {
     this.restoreTime = data.restoreTime ?? BLOCK_RESTORE_TIME;
     this.layer = data.layer ?? 'block';
     this.solid = data.solid ?? this.layer === 'block';
-    this.drop = { itemId: data.id, count: 1, mode: 'floating', ...data.drop };
     this.image = data.image;
     this.smartTile = data.smartTile;
     this.color = data.color;

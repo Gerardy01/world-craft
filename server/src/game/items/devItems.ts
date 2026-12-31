@@ -1,0 +1,11 @@
+import { ALL_BLOCKS } from '@/game/blocks/blocks';
+import { ALL_EQUIPMENT } from '@/game/items/items';
+
+/**
+ * What the dev tool can give, and how many at a time. Not the blocks that can't be broken:
+ * once placed, nobody could remove them.
+ */
+export const DEV_ITEMS: readonly { itemId: number; count: number }[] = [
+  ...ALL_EQUIPMENT.map(({ id }) => ({ itemId: id, count: 1 })),
+  ...ALL_BLOCKS.filter(({ breakable }) => breakable).map(({ id }) => ({ itemId: id, count: 10 })),
+];

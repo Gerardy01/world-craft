@@ -1,18 +1,25 @@
 import Phaser from 'phaser';
-import { PLAYER_HITBOX_HEIGHT, PLAYER_HITBOX_WIDTH } from '../config';
-import { PLAYER_KEY } from '../textures';
+import {
+  PLAYER_BOUNCE_SIDE_SPEED,
+  PLAYER_FALL_SPEED,
+  PLAYER_HITBOX_HEIGHT,
+  PLAYER_HITBOX_WIDTH,
+  PLAYER_JUMP_SPEED,
+  PLAYER_WALK_SPEED,
+  TILE_SIZE,
+} from '../config';
 import type { Side } from '../world/reach';
 
-const MOVE_SPEED = 220;
-/** With the world gravity of 1200 this jumps a little over 2 tiles high when held. */
-const JUMP_SPEED = 420;
-const MAX_FALL_SPEED = 800;
-/** Speeds of being bounced: up off a floor, down off a ceiling, away from a wall. */
+/** Speeds of being bounced: up off a floor, down off a ceiling. */
 const BOUNCE_UP_SPEED = 360;
 const BOUNCE_DOWN_SPEED = 150;
-const BOUNCE_SIDE_SPEED = 260;
 /** How long a bounce off a wall overrides walking, in ms. */
 const BOUNCE_SIDE_TIME = 200;
+/**
+ * How long facing what was hit or placed overrides walking, in ms. Longer than the time
+ * between hits while holding, so that it doesn't turn back and forth.
+ */
+const ACTION_TURN_TIME = 300;
 
 /** What the player wants to do this frame, regardless of where it came from. */
 export interface PlayerInput {
@@ -21,28 +28,38 @@ export interface PlayerInput {
   jump: boolean;
 }
 
-export class Player extends Phaser.Physics.Arcade.Sprite {
+/** Where to draw a player whose collision box has its top left here: centred on it, feet on the ground. */
+export function toSpriteCentre({ x, y }: { x: number; y: number }): { x: number; y: number } {
+  return { x: x + PLAYER_HITBOX_WIDTH / 2, y: y + PLAYER_HITBOX_HEIGHT - TILE_SIZE / 2 };
+}
+
+/** The player's own body: walks, jumps and collides. It has no looks; those are up to `Character`. */
+export class Player extends Phaser.GameObjects.Zone {
   declare body: Phaser.Physics.Arcade.Body;
+  /** Direction the player is facing: 1 for right, -1 for left. */
+  facing: 1 | -1 = 1;
   /** Upward speed (negative) left in the current jump, even while against a ceiling. */
   private riseVelocity = 0;
   private wasJumpHeld = false;
   /** Rising from a jump, as opposed to a bounce, which letting go doesn't stop. */
   private jumping = false;
   private walkBlockedUntil = 0;
+  private turnBlockedUntil = 0;
 
-  constructor(scene: Phaser.Scene, x: number, y: number) {
-    super(scene, x, y, PLAYER_KEY);
+  /** The position is the top left of their collision box. */
+  constructor(scene: Phaser.Scene, position: { x: number; y: number }) {
+    const { x, y } = toSpriteCentre(position);
+    super(scene, x, y, TILE_SIZE, TILE_SIZE);
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
-    // Positioned from the image's size, so art of another size still stands on its feet.
     this.body.setSize(PLAYER_HITBOX_WIDTH, PLAYER_HITBOX_HEIGHT, false);
     this.body.setOffset(
       (this.width - PLAYER_HITBOX_WIDTH) / 2,
       this.height - PLAYER_HITBOX_HEIGHT,
     );
-    this.body.setMaxVelocityY(MAX_FALL_SPEED);
-    this.setCollideWorldBounds(true);
+    this.body.setMaxVelocityY(PLAYER_FALL_SPEED);
+    this.body.setCollideWorldBounds(true);
 
     const { world } = scene.physics;
     world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, this.keepRising, this);
@@ -51,48 +68,58 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     });
   }
 
-  /** Direction the player is facing: 1 for right, -1 for left. */
-  get facing(): 1 | -1 {
-    return this.flipX ? -1 : 1;
-  }
-
-  applyInput(input: PlayerInput): void {
+  /** `walkSpeed` is the one of their stats. */
+  applyInput(input: PlayerInput, walkSpeed: number): void {
     const direction = Number(input.right) - Number(input.left);
-    if (this.scene.time.now >= this.walkBlockedUntil) this.setVelocityX(direction * MOVE_SPEED);
-    if (direction !== 0) this.setFlipX(direction < 0);
+    if (this.scene.time.now >= this.walkBlockedUntil) {
+      this.body.setVelocityX(direction * PLAYER_WALK_SPEED * walkSpeed);
+    }
+    if (direction !== 0 && this.scene.time.now >= this.turnBlockedUntil) this.facing = direction < 0 ? -1 : 1;
 
     // Each jump needs its own press; holding the button doesn't jump again on landing.
     const jumpPressed = input.jump && !this.wasJumpHeld;
     this.wasJumpHeld = input.jump;
 
     if (jumpPressed && this.body.blocked.down) {
-      this.setVelocityY(-JUMP_SPEED);
-      this.riseVelocity = -JUMP_SPEED;
+      this.body.setVelocityY(-PLAYER_JUMP_SPEED);
+      this.riseVelocity = -PLAYER_JUMP_SPEED;
       this.jumping = true;
     } else if (!input.jump && this.jumping && this.riseVelocity < 0) {
       // Let go on the way up (or while held against a ceiling): drop right away.
-      this.setVelocityY(0);
+      this.body.setVelocityY(0);
       this.riseVelocity = 0;
     }
+  }
+
+  /**
+   * Faces the side that something is done to, given the column of that tile. Right above
+   * or below, they keep facing where they were.
+   */
+  faceColumn(column: number): void {
+    const side = Math.sign(column - Math.floor(this.body.center.x / TILE_SIZE));
+    if (side === 0) return;
+    this.facing = side < 0 ? -1 : 1;
+    this.turnBlockedUntil = this.scene.time.now + ACTION_TURN_TIME;
   }
 
   /** Throws the player off something they touched with the given side of their body. */
   bounce(side: Side): void {
     this.jumping = false;
     if (side === 'up') {
-      this.setVelocityY(BOUNCE_DOWN_SPEED);
+      this.body.setVelocityY(BOUNCE_DOWN_SPEED);
     } else {
-      this.setVelocityY(side === 'down' ? -BOUNCE_UP_SPEED : -BOUNCE_UP_SPEED / 2);
+      this.body.setVelocityY(side === 'down' ? -BOUNCE_UP_SPEED : -BOUNCE_UP_SPEED / 2);
     }
     if (side === 'left' || side === 'right') {
-      this.setVelocityX(side === 'left' ? BOUNCE_SIDE_SPEED : -BOUNCE_SIDE_SPEED);
+      this.body.setVelocityX(side === 'left' ? PLAYER_BOUNCE_SIDE_SPEED : -PLAYER_BOUNCE_SIDE_SPEED);
       this.walkBlockedUntil = this.scene.time.now + BOUNCE_SIDE_TIME;
     }
     this.riseVelocity = Math.min(this.body.velocity.y, 0);
   }
 
-  /** Puts the player somewhere else, standing still. `x` and `y` are in pixels. */
-  teleport(x: number, y: number): void {
+  /** Puts the player somewhere else, standing still. The position is the top left of their collision box. */
+  teleport(position: { x: number; y: number }): void {
+    const { x, y } = toSpriteCentre(position);
     this.body.reset(x, y);
     this.riseVelocity = 0;
     this.jumping = false;

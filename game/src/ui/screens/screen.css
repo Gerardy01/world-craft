@@ -1,0 +1,145 @@
+.screen {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* Scrolls when a phone's keyboard leaves little room. */
+  overflow-y: auto;
+  padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+    calc(48px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  background:
+    url('/blocks/dirt/top.png') bottom / 32px repeat-x,
+    url('/background/mountains-near.png') bottom 32px center repeat-x,
+    url('/background/mountains-far.png') bottom 32px center repeat-x,
+    linear-gradient(#74b9e6, #bfe3f2);
+  image-rendering: pixelated;
+  color: #fff;
+  font: 16px/1.4 system-ui, sans-serif;
+}
+
+.screen h1 {
+  margin: auto 0 16px;
+  font-size: clamp(32px, 10vmin, 52px);
+  line-height: 1.1;
+  text-align: center;
+  text-shadow: 0 3px 0 #6f4620, 0 5px 10px rgb(0 0 0 / 0.35);
+}
+
+.screen-form {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 360px;
+  margin-bottom: auto;
+  padding: 20px;
+  border-radius: 14px;
+  background: rgb(16 24 38 / 0.8);
+}
+
+.screen-form h2,
+.screen-form p {
+  margin: 0;
+  /* Names and emails may be long. */
+  overflow-wrap: anywhere;
+}
+
+.screen-form h2 {
+  font-size: 20px;
+}
+
+.screen-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.screen-form input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 46px;
+  padding: 0 12px;
+  border: 2px solid rgb(255 255 255 / 0.5);
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.35);
+  color: inherit;
+  /* Below 16px, iPhones zoom in on the field. */
+  font: 17px system-ui, sans-serif;
+  /* The page turns selecting off, which on iPhones also stops typing. */
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.screen-form input:focus {
+  border-color: #ffd23f;
+  outline: none;
+}
+
+.screen-form button {
+  min-height: 46px;
+  border: 0;
+  border-radius: 8px;
+  font: bold 17px system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.screen-form button:focus-visible {
+  outline: 2px solid #fff;
+}
+
+.screen-form .screen-submit {
+  background: #ffd23f;
+  color: #2b2008;
+}
+
+.screen-form .screen-secondary {
+  border: 2px solid rgb(255 255 255 / 0.5);
+  background: none;
+  color: #fff;
+  font-size: 15px;
+}
+
+.screen-form .screen-link {
+  min-height: 40px;
+  background: none;
+  color: #cfe8f5;
+  font-size: 15px;
+  font-weight: normal;
+  text-decoration: underline;
+}
+
+.screen-form button:disabled {
+  opacity: 0.55;
+  text-decoration: none;
+  cursor: default;
+}
+
+.screen-form.busy button {
+  opacity: 0.55;
+}
+
+.screen-error {
+  color: #ffb3a8;
+}
+
+.screen-error:empty {
+  display: none;
+}
+
+@media (max-height: 480px) {
+  .screen h1 {
+    margin-bottom: 8px;
+    font-size: 28px;
+  }
+
+  .screen-form {
+    gap: 8px;
+    padding: 14px 20px;
+  }
+}

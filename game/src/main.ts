@@ -1,37 +1,119 @@
-import Phaser from 'phaser';
-import { GameScene } from './scenes/GameScene';
-import { MemoryWorldStore } from './world/MemoryWorldStore';
+import { ApiClient, ApiError, SignedOutError, type Account } from './api/ApiClient';
+import { type EndReason, WorldConnection } from './net/WorldConnection';
+import { showHome } from './ui/screens/homeScreen';
+import { showLogin } from './ui/screens/loginScreen';
+import { Screen } from './ui/screens/Screen';
+import { showUsername } from './ui/screens/usernameScreen';
+import { readWorldFromUrl, setWorldInUrl } from './worldUrl';
 
-// The loading screen from index.html shows until the game has started.
-const store = new MemoryWorldStore();
-const world = await store.load();
+const SIGNED_OUT = 'You have been signed out. Please log in again.';
 
-const game = new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: 'game',
-  // Shows the sky, which is the background of the page (see index.html).
-  transparent: true,
-  pixelArt: true,
-  // By default Phaser counts at most 1/60s per frame for the first 120 frames,
-  // so a phone drawing slower than 60fps starts out in slow motion.
-  fps: { panicMax: 0 },
-  scale: {
-    // The canvas always matches the screen; how much world is visible depends on it.
-    mode: Phaser.Scale.RESIZE,
-  },
-  physics: {
-    default: 'arcade',
-    arcade: { gravity: { x: 0, y: 1200 } },
-  },
-  scene: new GameScene(store, world),
+/** What to tell a player who is back at the home screen without having left. */
+const END_NOTICES: Record<Exclude<EndReason, 'signedOut' | 'passwordChanged'>, string> = {
+  otherDevice: 'You entered a world on another device or tab.',
+  failed: 'The connection was lost. Please enter again.',
+};
+
+const api = new ApiClient();
+// Shows from the start (see index.html), and while a world is being opened.
+const loading = document.getElementById('loading')!;
+
+/**
+ * The way through the menus: log in, pick a name if there is none, then home and worlds.
+ * With a world in the address, that one is entered without stopping at home.
+ */
+async function run(): Promise<never> {
+  let account = await restoreSession();
+  let notice = '';
+  let homeNotice = '';
+  let worldName = '';
+  /** The world to go straight into, once logged in. */
+  let wanted = readWorldFromUrl();
+  // Also drops a name that no world can have.
+  setWorldInUrl(wanted);
+  for (;;) {
+    loading.hidden = true;
+    if (!account) {
+      account = await showLogin(api, notice);
+      notice = '';
+    }
+    if (!account.username) {
+      account = await showUsername(api);
+      if (!account) notice = SIGNED_OUT;
+      continue;
+    }
+
+    // Phaser is most of the download: get it while the player is typing.
+    const game = import('./playWorld');
+    // Handled below, once it is needed.
+    game.catch(() => {});
+    let visit: Awaited<ReturnType<typeof WorldConnection.open>>;
+    if (wanted) {
+      worldName = wanted;
+      wanted = '';
+      loading.hidden = false;
+      try {
+        visit = await WorldConnection.open(api, worldName);
+      } catch (error) {
+        if (error instanceof SignedOutError) {
+          account = undefined;
+          notice = SIGNED_OUT;
+          wanted = worldName;
+        } else {
+          console.warn('Could not enter the world in the address', error);
+          homeNotice = error instanceof ApiError ? error.message : 'Could not enter the world.';
+          setWorldInUrl('');
+        }
+        continue;
+      }
+    } else {
+      const result = await showHome(api, account, worldName, homeNotice);
+      homeNotice = '';
+      if (result.type !== 'enter') {
+        account = undefined;
+        worldName = '';
+        if (result.type === 'signedOut') notice = SIGNED_OUT;
+        continue;
+      }
+      worldName = result.worldName;
+      visit = result;
+    }
+
+    loading.hidden = false;
+    setWorldInUrl(worldName);
+    const reason = await (await game).playWorld(visit.connection, visit.snapshot);
+    if (reason === 'signedOut' || reason === 'passwordChanged') {
+      // The address keeps the world: logging in again leads back to it.
+      account = undefined;
+      notice = SIGNED_OUT;
+      wanted = worldName;
+    } else {
+      setWorldInUrl('');
+      if (reason !== 'left') homeNotice = END_NOTICES[reason];
+    }
+  }
+}
+
+/** Asks to try again for as long as the server can't be reached. */
+async function restoreSession(): Promise<Account | undefined> {
+  try {
+    return await api.restoreSession();
+  } catch (error) {
+    console.warn('Could not restore the session', error);
+  }
+  loading.hidden = true;
+  return new Promise((resolve) => {
+    const screen = new Screen("Can't reach the server");
+    screen.addSubmit('Try again', async () => {
+      const account = await api.restoreSession();
+      screen.close();
+      resolve(account);
+    });
+  });
+}
+
+run().catch((error: unknown) => {
+  console.error(error);
+  loading.hidden = false;
+  loading.textContent = 'Something went wrong. Please reload the page.';
 });
-
-// Phaser applies that same limit for as long as the page is unfocused, which on
-// phones can include right after a page load. Still pauses when the page is hidden.
-// Registered on the first step so it runs after Phaser's own blur handler.
-game.events.once(Phaser.Core.Events.STEP, () => {
-  game.events.on(Phaser.Core.Events.BLUR, () => game.loop.focus());
-});
-
-// Handy for poking at the game from the browser console during development.
-if (import.meta.env.DEV) Object.assign(window, { game });

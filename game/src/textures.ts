@@ -3,9 +3,9 @@ import type { Block } from './blocks/Block';
 import { ALL_BLOCKS } from './blocks/blocks';
 import { getQuarters, getShape, SHAPE_COUNT } from './blocks/smartTile';
 import { TILE_SIZE } from './config';
+import { getEquipment } from './items/items';
 
 export const TILESET_KEY = 'blocks';
-export const PLAYER_KEY = 'player';
 
 /** Stands out, for a block with neither an image nor a color. */
 const MISSING_COLOR = { base: '#ff00ff', edge: '#000000' };
@@ -22,12 +22,6 @@ export function loadBlockImages(scene: Phaser.Scene): void {
       if (path) scene.load.image(path, path);
     }
   }
-}
-
-/** Creates everything the game draws with, using placeholders where there is no art yet. */
-export function createTextures(scene: Phaser.Scene): void {
-  createTileset(scene);
-  createPlayer(scene);
 }
 
 // The tileset is a grid. First come the blocks at the position of their id, then all
@@ -79,7 +73,8 @@ function findOpaqueTiles(ctx: CanvasRenderingContext2D): void {
   }
 }
 
-function createTileset(scene: Phaser.Scene): void {
+/** Creates the image with all blocks, using placeholders where there is no art yet. */
+export function createTileset(scene: Phaser.Scene): void {
   const step = TILE_SIZE + TILE_SPACING;
   const rows = Math.ceil(TILE_COUNT / TILESET_COLUMNS);
   const texture = scene.textures.createCanvas(TILESET_KEY, TILESET_COLUMNS * step, rows * step)!;
@@ -144,37 +139,28 @@ function drawPlaceholder(ctx: CanvasRenderingContext2D, block: Block): void {
   ctx.fillRect(1, 1, TILE_SIZE - 2, TILE_SIZE - 2);
 }
 
-/** A picture of a block for use in the HTML interface. */
-export function createBlockIcon(scene: Phaser.Scene, blockId: number): HTMLCanvasElement {
+/** A picture of an item for use in the HTML interface. */
+export function createItemIcon(scene: Phaser.Scene, itemId: number): HTMLCanvasElement {
   const icon = document.createElement('canvas');
   icon.width = TILE_SIZE;
   icon.height = TILE_SIZE;
-  const { x, y } = tilePosition(blockId);
-  const tileset = scene.textures.get(TILESET_KEY).getSourceImage() as CanvasImageSource;
-  icon
-    .getContext('2d')!
-    .drawImage(tileset, x, y, TILE_SIZE, TILE_SIZE, 0, 0, TILE_SIZE, TILE_SIZE);
+  const ctx = icon.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  const equipment = getEquipment(itemId);
+  if (equipment) {
+    const image = scene.textures.get(equipment.image).getSourceImage() as CanvasImageSource;
+    ctx.drawImage(image, 0, 0, TILE_SIZE, TILE_SIZE);
+  } else {
+    const { x, y } = tilePosition(itemId);
+    const tileset = scene.textures.get(TILESET_KEY).getSourceImage() as CanvasImageSource;
+    ctx.drawImage(tileset, x, y, TILE_SIZE, TILE_SIZE, 0, 0, TILE_SIZE, TILE_SIZE);
+  }
   return icon;
 }
 
-/** Texture key for drawing an item in the world. Items are blocks for now. */
+/** Texture key for drawing an item in the world. */
 export function getItemTexture(scene: Phaser.Scene, itemId: number): string {
   const key = `item-${itemId}`;
-  if (!scene.textures.exists(key)) scene.textures.addCanvas(key, createBlockIcon(scene, itemId));
+  if (!scene.textures.exists(key)) scene.textures.addCanvas(key, createItemIcon(scene, itemId));
   return key;
-}
-
-function createPlayer(scene: Phaser.Scene): void {
-  const texture = scene.textures.createCanvas(PLAYER_KEY, TILE_SIZE, TILE_SIZE)!;
-  const ctx = texture.context;
-  ctx.fillStyle = '#e8473f';
-  ctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
-  // Eyes sit on the right: the sprite faces right by default.
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(14, 8, 6, 8);
-  ctx.fillRect(24, 8, 6, 8);
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(17, 11, 3, 4);
-  ctx.fillRect(27, 11, 3, 4);
-  texture.refresh();
 }
