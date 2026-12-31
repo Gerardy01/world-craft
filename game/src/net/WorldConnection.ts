@@ -48,6 +48,7 @@ const FORWARDED = [
   'playerPulled',
   'killed',
   'blockLocked',
+  'worldCleared',
   'playerBanned',
   'playersMoved',
   'friendsChanged',
@@ -205,6 +206,10 @@ export class WorldConnection {
   async setAlias(alias: string | null): Promise<void> {
     const done = await this.ask((socket) => socket.emitWithAck('setAlias', alias));
     if (!done) throw ApiError.fromCode('MOD001');
+  }
+
+  async clearWorld(): Promise<void> {
+    if (!(await this.ask((socket) => socket.emitWithAck('clearWorld')))) throw ApiError.fromCode('MOD001');
   }
 
   getMembers(): Promise<WorldMembers> {

@@ -124,6 +124,17 @@ export class World {
     return true;
   }
 
+  /** Takes away everything that can be broken, except a world lock: whose world it is stays the same. */
+  clear(): void {
+    for (const layer of [this.tiles, this.walls]) {
+      layer.forEach((id, index) => {
+        const block = getBlock(id);
+        if (block?.breakable && !block.locksWorld) layer[index] = AIR;
+      });
+    }
+    this.damage.clear();
+  }
+
   /** Restores blocks that haven't been hit for a while. Returns whether any were. */
   restoreBlocks(now: number): boolean {
     let restored = false;

@@ -26,6 +26,33 @@
   opacity: 0.85;
 }
 
+/* Next to each other, as far as there is room */
+.mod-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+/* May have a long name in it */
+.friend-dialog .mod-buttons button {
+  height: auto;
+  min-height: 46px;
+  padding: 6px 10px;
+  overflow-wrap: anywhere;
+}
+
+.mod-checkboxes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mod-buttons + .mod-checkboxes {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(255 255 255 / 0.2);
+}
+
 .mod-search {
   box-sizing: border-box;
   width: 100%;

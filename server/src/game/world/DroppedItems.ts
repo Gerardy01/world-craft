@@ -47,6 +47,10 @@ export class DroppedItems {
     return item;
   }
 
+  clear(): void {
+    this.items = [];
+  }
+
   /** The items that are at least partly in an area given in pixels. */
   inArea(area: TileArea): DroppedItem[] {
     const half = DROPPED_ITEM_SIZE / 2;

@@ -76,6 +76,7 @@ export interface PlayerInfo extends PlayerPosition, PlayerTag {
 export type Permission =
   | 'addItem'
   | 'changeName'
+  | 'clearWorld'
   | 'moveAnywhere'
   | 'invisible'
   | 'buildAnywhere'
@@ -188,6 +189,8 @@ export interface ClientEvents {
   setPower(key: Permission, active: boolean, done: (ok: boolean) => void): void;
   /** Shows the player to others under another name, or with null, their own. The answer is whether that was possible. */
   setAlias(alias: string | null, done: (ok: boolean) => void): void;
+  /** Takes everything out of the world, see `World.clear`, and all dropped items. Also only for those with the permission. */
+  clearWorld(done: (ok: boolean) => void): void;
   /**
    * Brings a player to where this one is. This and the next ones are only for the owner of the
    * world and co-admins, and never do anything to the owner. The answer is whether it was
@@ -243,6 +246,8 @@ export interface ServerEvents {
   killed(by: string): void;
   /** A block was locked or unlocked. */
   blockLocked(tile: TileState): void;
+  /** Someone used `clearWorld`. */
+  worldCleared(): void;
   /** A player was put out, who is still here until `playerLeft`. */
   playerBanned(playerId: number): void;
   playersMoved(players: PlayerPosition[]): void;

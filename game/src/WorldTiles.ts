@@ -48,10 +48,15 @@ export class WorldTiles {
   refresh(tileX: number, tileY: number): void {
     for (let y = tileY - 1; y <= tileY + 1; y++) {
       for (let x = tileX - 1; x <= tileX + 1; x++) {
-        if (!this.world.inBounds(x, y)) continue;
-        this.setTile(this.wallLayer, x, y, this.wallIndex(x, y));
-        this.setTile(this.blockLayer, x, y, this.blockIndex(x, y));
+        if (this.world.inBounds(x, y)) this.draw(x, y);
       }
+    }
+  }
+
+  /** Same for when any tile may have changed. */
+  refreshAll(): void {
+    for (let y = 0; y < this.world.height; y++) {
+      for (let x = 0; x < this.world.width; x++) this.draw(x, y);
     }
   }
 
@@ -74,6 +79,11 @@ export class WorldTiles {
       }
     }
     return false;
+  }
+
+  private draw(x: number, y: number): void {
+    this.setTile(this.wallLayer, x, y, this.wallIndex(x, y));
+    this.setTile(this.blockLayer, x, y, this.blockIndex(x, y));
   }
 
   private hasOpaqueWall(x: number, y: number): boolean {

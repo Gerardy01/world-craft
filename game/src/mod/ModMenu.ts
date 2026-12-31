@@ -8,7 +8,7 @@ import type { ModPowers } from './ModPowers';
 interface ModActions {
   /** Throws an ApiError with a message for the player if it can't be done. */
   setPower(key: Permission, active: boolean): Promise<void>;
-  /** What the ones that aren't switched on and off do when pressed. */
+  /** What the ones that aren't switched on and off do when pressed. Those without anything here don't show. */
   open: Partial<Record<Permission, () => void>>;
 }
 
@@ -37,7 +37,7 @@ export class ModMenu {
 
   /** Call when the powers changed. */
   update(): void {
-    const { list } = this.powers;
+    const list = this.shown;
     this.button.hidden = list.length === 0;
     // So that being invisible or the like isn't forgotten
     this.button.classList.toggle('active', list.some(({ toggle, active, alias }) => (toggle && active) || alias));
@@ -54,15 +54,18 @@ export class ModMenu {
     this.button.remove();
   }
 
+  private get shown(): Power[] {
+    return this.powers.list.filter(({ toggle, key }) => toggle || this.actions.open[key]);
+  }
+
   private open(): void {
     this.dialog?.close();
     const dialog = new FriendDialog('Mod tools');
     this.dialog = dialog;
-    dialog.show(
-      ...this.powers.list.map((power) =>
-        power.toggle ? this.createCheckbox(power, dialog) : this.createButton(power, dialog),
-      ),
-    );
+    const buttons = this.shown.filter(({ toggle }) => !toggle).map((power) => this.createButton(power, dialog));
+    const checkboxes = this.shown.filter(({ toggle }) => toggle).map((power) => this.createCheckbox(power, dialog));
+    const groups = [createGroup('mod-buttons', buttons), createGroup('mod-checkboxes', checkboxes)];
+    dialog.show(...groups.filter((group) => group.childElementCount > 0));
   }
 
   private createButton({ key, name, alias }: Power, dialog: FriendDialog): HTMLElement {
@@ -100,4 +103,11 @@ export class ModMenu {
     label.append(checkbox, text);
     return label;
   }
+}
+
+function createGroup(className: string, content: HTMLElement[]): HTMLElement {
+  const group = document.createElement('div');
+  group.className = className;
+  group.append(...content);
+  return group;
 }

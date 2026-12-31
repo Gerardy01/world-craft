@@ -89,4 +89,13 @@ export const BLOCK_DATA = {
     opening: { frames: 5, openSound: 'doorOpen', closeSound: 'doorClose' },
     color: { base: '#96622f', edge: '#2b1a0e' },
   },
+  woodenPlatform: {
+    id: 10,
+    name: 'wooden platform',
+    hitPoints: 3,
+    solid: false,
+    platform: true,
+    image: 'blocks/wooden-platform.png',
+    color: { base: '#966234', edge: '#2b1a0e' },
+  },
 } satisfies Record<string, BlockData>;

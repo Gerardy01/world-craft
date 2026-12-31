@@ -26,4 +26,6 @@ export const BLOCK_DATA = {
     lock: { locked: true, otherId: 8 },
     drop: { itemId: 8 },
   },
+  /** That players stand on it is up to the game, like all walking */
+  woodenPlatform: { id: 10, name: 'wooden platform', hitPoints: 3, solid: false },
 } satisfies Record<string, BlockData>;

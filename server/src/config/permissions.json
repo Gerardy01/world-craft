@@ -9,6 +9,11 @@
     "description": "Look like someone else, without your role showing",
     "toggle": false
   },
+  "clearWorld": {
+    "name": "Clear world",
+    "description": "Remove everything from the world you are in",
+    "toggle": false
+  },
   "moveAnywhere": {
     "name": "Move anywhere",
     "description": "Fly, also through blocks",

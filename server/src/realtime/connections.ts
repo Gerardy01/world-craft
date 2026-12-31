@@ -142,6 +142,10 @@ function handlePlayer(
     done(name.success && visit.room.setAlias(visit.player, name.data));
   });
 
+  socket.on('clearWorld', (done) => {
+    if (visit && typeof done === 'function') done(visit.room.clear(visit.player));
+  });
+
   socket.on('pull', (playerId, done) => {
     if (visit && typeof done === 'function') done(visit.room.pull(visit.player, playerId));
   });

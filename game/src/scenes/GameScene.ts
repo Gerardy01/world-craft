@@ -32,10 +32,12 @@ import { Inventory } from '../inventory/Inventory';
 import type { WorldConnection, WorldEvents } from '../net/WorldConnection';
 import { AddItemDialog } from '../mod/AddItemDialog';
 import { ChangeNameDialog } from '../mod/ChangeNameDialog';
+import { ClearWorldDialog } from '../mod/ClearWorldDialog';
 import { ModMenu } from '../mod/ModMenu';
 import { ModPowers } from '../mod/ModPowers';
 import { NameLabel } from '../NameLabel';
 import { OpeningBlocks } from '../OpeningBlocks';
+import { PlatformCollider } from '../PlatformCollider';
 import { RemotePlayers } from '../RemotePlayers';
 import { loadSounds, Sounds } from '../Sounds';
 import { createItemIcon, createTileset, loadBlockImages } from '../textures';
@@ -121,6 +123,7 @@ export class GameScene extends Phaser.Scene {
   /** Open, or already closed. */
   private addItemDialog?: AddItemDialog;
   private changeNameDialog?: ChangeNameDialog;
+  private clearWorldDialog?: ClearWorldDialog;
   /** About another player, or already closed. */
   private playerDialog?: PlayerDialog;
   private blockWrenches!: BlockWrenches;
@@ -224,6 +227,7 @@ export class GameScene extends Phaser.Scene {
     const widthPx = this.world.width * TILE_SIZE;
     const heightPx = this.world.height * TILE_SIZE;
     this.physics.world.setBounds(0, 0, widthPx, heightPx);
+    new PlatformCollider(this, this.player, this.world);
     this.physics.add.collider(this.player, this.tiles.blockLayer);
     // Every step, as a contact may be over by the end of a frame.
     this.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, this.touchBlocks, this);
@@ -264,7 +268,11 @@ export class GameScene extends Phaser.Scene {
         await this.connection.setPower(key, active);
         this.powers.set(key, active);
       },
-      open: { addItem: () => this.openAddItem(), changeName: () => this.openChangeName() },
+      open: {
+        addItem: () => this.openAddItem(),
+        changeName: () => this.openChangeName(),
+        clearWorld: () => this.openClearWorld(),
+      },
     });
     this.connectionNotice = new ConnectionNotice();
     this.toast = new Toast();
@@ -281,6 +289,7 @@ export class GameScene extends Phaser.Scene {
       this.modMenu.destroy();
       this.addItemDialog?.close();
       this.changeNameDialog?.close();
+      this.clearWorldDialog?.close();
       this.playerDialog?.close();
       this.blockDialog?.close();
       this.zoom.destroy();
@@ -433,6 +442,11 @@ export class GameScene extends Phaser.Scene {
   private openChangeName(): void {
     this.changeNameDialog?.close();
     this.changeNameDialog = new ChangeNameDialog(this.powers.alias, (alias) => this.connection.setAlias(alias));
+  }
+
+  private openClearWorld(): void {
+    this.clearWorldDialog?.close();
+    this.clearWorldDialog = new ClearWorldDialog(this.snapshot.world.name, () => this.connection.clearWorld());
   }
 
   private openAddItem(): void {
@@ -889,6 +903,15 @@ export class GameScene extends Phaser.Scene {
         this.sounds.playFromOther('latch', (tile.x + 0.5) * TILE_SIZE, (tile.y + 0.5) * TILE_SIZE);
         // Otherwise the answer that is still to come will be newer.
         if (!this.unanswered.has(`${tile.x},${tile.y}`)) this.showTile(tile);
+      },
+      worldCleared: () => {
+        this.world.clear();
+        this.tiles.refreshAll();
+        this.blockOverlay.drawCracks(this.world);
+        this.droppedItems = new DroppedItems();
+        this.droppedSprites.clear();
+        this.sounds.play('break');
+        this.toast.show('This world was cleared.');
       },
       playerBanned: (id) => {
         this.sounds.play('ban');

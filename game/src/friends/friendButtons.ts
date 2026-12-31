@@ -57,6 +57,12 @@ export function createAnswerButtons(
   return buttons;
 }
 
+/** Call when showing a button where the player tapped just now. */
+export function ignoreDoubleTap(button: HTMLButtonElement): void {
+  button.disabled = true;
+  setTimeout(() => (button.disabled = false), DOUBLE_TAP_TIME);
+}
+
 /** Only does `action` after asking whether that is really meant. `verb` is what it does to the player, like 'Remove'. */
 export function createConfirmButtons(
   verb: string,
@@ -79,8 +85,7 @@ export function createConfirmButtons(
   confirm.ariaLabel = `Really ${verb.toLowerCase()} ${username}`;
 
   ask.addEventListener('click', () => {
-    confirm.disabled = true;
-    setTimeout(() => (confirm.disabled = false), DOUBLE_TAP_TIME);
+    ignoreDoubleTap(confirm);
     buttons.replaceChildren(confirm, keep);
   });
   keep.addEventListener('click', () => buttons.replaceChildren(ask));

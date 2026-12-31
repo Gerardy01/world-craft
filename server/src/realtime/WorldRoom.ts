@@ -266,6 +266,16 @@ export class WorldRoom {
     return true;
   }
 
+  /** Returns false if this player can't do that */
+  clear(player: RoomPlayer): boolean {
+    if (!player.powers.has('clearWorld') || !player.changes.take()) return false;
+    this.world.clear();
+    this.items.clear();
+    this.dirty = true;
+    this.broadcast((other) => other.emit('worldCleared'));
+    return true;
+  }
+
   /** Passes on what a player says, without keeping it. Returns false if that is too much, or they are hidden: it would give them away. */
   chat(player: RoomPlayer, text: string): boolean {
     if (isHidden(player) || !player.messages.take()) return false;

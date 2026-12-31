@@ -38,6 +38,8 @@ export interface BlockData {
   layer?: BlockLayer;
   /** Whether players collide with the block. Defaults to true, except for walls. */
   solid?: boolean;
+  /** For a block that isn't solid: whether players stand on top of it, while they pass through from all other sides. Defaults to false. */
+  platform?: boolean;
   /** Whether placing it makes the world the player's own, see world/access.ts. Defaults to false. */
   locksWorld?: boolean;
   /** Whether only the owner of the world and co-admins can pass through, see `isSolidFor`. Defaults to false. */
@@ -70,6 +72,7 @@ export class Block {
   readonly restoreTime: number;
   readonly layer: BlockLayer;
   readonly solid: boolean;
+  readonly platform: boolean;
   readonly locksWorld: boolean;
   readonly membersOnly: boolean;
   readonly lock?: BlockLock;
@@ -86,6 +89,7 @@ export class Block {
     this.restoreTime = data.restoreTime ?? BLOCK_RESTORE_TIME;
     this.layer = data.layer ?? 'block';
     this.solid = data.solid ?? this.layer === 'block';
+    this.platform = data.platform ?? false;
     this.locksWorld = data.locksWorld ?? false;
     this.membersOnly = data.membersOnly ?? false;
     this.lock = data.lock;
