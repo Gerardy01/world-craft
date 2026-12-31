@@ -1,6 +1,7 @@
 import '../ui/hudButton.css';
-import { createAnswerButtons, createRemoveButtons, getTimeLeft } from './friendButtons';
-import { createText, FriendDialog } from './FriendDialog';
+import type { Friend } from '../api/ApiClient';
+import { createAnswerButtons, createConfirmButtons, getTimeLeft } from './friendButtons';
+import { createHeading, createList, createRow, createText, FriendDialog } from './FriendDialog';
 import type { Friends } from './Friends';
 
 const ICON =
@@ -11,14 +12,24 @@ const MAX_SHOWN = 99;
 /** Button beside the menu button, with the number of friend requests, that opens a list of those and of all friends. */
 export class FriendsMenu {
   private readonly friends: Friends;
+  private readonly ownWorld: string;
+  private readonly onGo: (world: string) => void;
   private readonly root = document.createElement('div');
   private readonly button = document.createElement('button');
   private readonly badge = document.createElement('span');
   private readonly destroying = new AbortController();
   private dialog?: FriendDialog;
 
-  constructor(friends: Friends, parent: HTMLElement = document.body) {
+  /** `ownWorld` is the one the player is in. `onGo` takes them to another. */
+  constructor(
+    friends: Friends,
+    ownWorld: string,
+    onGo: (world: string) => void,
+    parent: HTMLElement = document.body,
+  ) {
     this.friends = friends;
+    this.ownWorld = ownWorld;
+    this.onGo = onGo;
     this.root.className = 'friends-control';
     this.button.type = 'button';
     this.button.className = 'hud-button friends-button';
@@ -71,14 +82,23 @@ export class FriendsMenu {
       });
       content.push(createHeading(`Requests (${received.length})`), createList(rows));
     }
-    content.push(createHeading(`Friends (${friends.length})`));
+    const online = friends.filter(({ world }) => world !== null);
+    const offline = friends.filter(({ world }) => world === null);
+    const count = friends.length > 0 ? `${online.length} of ${friends.length} online` : '0';
+    content.push(createHeading(`Friends (${count})`));
     if (friends.length > 0) {
-      const rows = friends.map((friend) =>
-        createRow(
-          createText(friend.username, 'friend-name'),
-          createRemoveButtons(this.friends, friend, dialog.showProblem),
-        ),
-      );
+      const rows = [...online, ...offline].map((friend) => {
+        const buttons = createConfirmButtons(
+          'Remove',
+          friend.username,
+          () => this.friends.remove(friend.id),
+          dialog.showProblem,
+        );
+        if (friend.world !== null && friend.world !== this.ownWorld) {
+          return createRow(this.createName(friend), this.createGoButton(friend.username, friend.world), buttons);
+        }
+        return createRow(this.createName(friend), buttons);
+      });
       content.push(createList(rows));
     } else {
       content.push(
@@ -87,22 +107,25 @@ export class FriendsMenu {
     }
     dialog.show(...content);
   }
-}
 
-function createHeading(text: string): HTMLElement {
-  const heading = document.createElement('h3');
-  heading.textContent = text;
-  return heading;
-}
+  /** With where they are below it. */
+  private createName({ username, world }: Friend): HTMLElement {
+    const name = createText(username, 'friend-name');
+    const where = document.createElement('small');
+    where.className = world === null ? 'friend-offline' : 'friend-online';
+    if (world === null) where.textContent = 'Offline';
+    else where.textContent = world === this.ownWorld ? 'In this world' : `In ${world}`;
+    name.append(where);
+    return name;
+  }
 
-function createList(rows: HTMLElement[]): HTMLElement {
-  const list = document.createElement('ul');
-  list.append(...rows);
-  return list;
-}
-
-function createRow(...content: HTMLElement[]): HTMLElement {
-  const row = document.createElement('li');
-  row.append(...content);
-  return row;
+  private createGoButton(username: string, world: string): HTMLElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'friend-main';
+    button.textContent = 'Go';
+    button.ariaLabel = `Go to ${username} in ${world}`;
+    button.addEventListener('click', () => this.onGo(world));
+    return button;
+  }
 }

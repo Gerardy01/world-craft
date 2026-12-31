@@ -28,6 +28,8 @@ const SOUNDS = {
   hurt: { file: 'sounds/hurt.wav', volume: 0.4, variation: 0.05 },
   /** The Wilhelm scream, from Wikimedia Commons (File:Wilhelm_Scream.ogg), where it is listed as CC0. */
   die: { file: 'sounds/die.wav', volume: 0.3 },
+  /** A hammer coming down, for everyone in the world. */
+  ban: { file: 'sounds/ban.wav', volume: 0.55 },
   door: { file: 'sounds/door.wav', volume: 0.6 },
 } satisfies Record<string, SoundData>;
 
@@ -42,11 +44,11 @@ export function loadSounds(scene: Phaser.Scene): void {
 }
 
 /**
- * The door again, for leaving the world. That ends the game and its sound with it, so this
+ * A sound for leaving the world: the door again, or being banned. That ends the game and its sound with it, so this
  * plays without the game: call it while that still runs, and what it returns once it is gone.
  */
-export function prepareExitSound(game: Phaser.Game): () => void {
-  const { file, volume }: SoundData = SOUNDS.door;
+export function prepareExitSound(game: Phaser.Game, name: SoundName): () => void {
+  const { file, volume }: SoundData = SOUNDS[name];
   const buffer: AudioBuffer | undefined = game.cache.audio.get(file);
   return () => {
     if (!buffer) return;

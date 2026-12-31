@@ -1,4 +1,4 @@
-import { ApiError, type Friend, type FriendRequest } from '../api/ApiClient';
+import { ApiError, type FriendRequest } from '../api/ApiClient';
 import type { Friends } from './Friends';
 
 const HOUR = 60 * 60 * 1000;
@@ -57,29 +57,31 @@ export function createAnswerButtons(
   return buttons;
 }
 
-/** Removes a friend, after asking whether that is really meant. */
-export function createRemoveButtons(
-  friends: Friends,
-  { id, username }: Friend,
+/** Only does `action` after asking whether that is really meant. `verb` is what it does to the player, like 'Remove'. */
+export function createConfirmButtons(
+  verb: string,
+  username: string,
+  action: () => Promise<void>,
   onProblem: (message: string) => void,
+  text = verb,
 ): HTMLElement {
   const buttons = document.createElement('div');
   buttons.className = 'friend-answer';
   const ask = document.createElement('button');
   ask.type = 'button';
-  ask.textContent = 'Remove';
-  ask.ariaLabel = `Remove ${username}`;
+  ask.textContent = text;
+  ask.ariaLabel = `${text} ${username}`;
   const keep = document.createElement('button');
   keep.type = 'button';
   keep.textContent = 'Keep';
   keep.ariaLabel = `Keep ${username}`;
-  const remove = createActionButton('Remove?', 'friend-danger', () => friends.remove(id), onProblem);
-  remove.ariaLabel = `Really remove ${username}`;
+  const confirm = createActionButton(`${verb}?`, 'friend-danger', action, onProblem);
+  confirm.ariaLabel = `Really ${verb.toLowerCase()} ${username}`;
 
   ask.addEventListener('click', () => {
-    remove.disabled = true;
-    setTimeout(() => (remove.disabled = false), DOUBLE_TAP_TIME);
-    buttons.replaceChildren(remove, keep);
+    confirm.disabled = true;
+    setTimeout(() => (confirm.disabled = false), DOUBLE_TAP_TIME);
+    buttons.replaceChildren(confirm, keep);
   });
   keep.addEventListener('click', () => buttons.replaceChildren(ask));
   buttons.append(ask);

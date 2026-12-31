@@ -3,6 +3,7 @@ import { TokenBucket } from '@/realtime/limits';
 import { LoadingCache } from '@/realtime/LoadingCache';
 import { PlayerInventory } from '@/realtime/PlayerInventory';
 import { type PlayerSocket, type RoomPlayer, WorldRoom } from '@/realtime/WorldRoom';
+import type { IFriendService } from '@/services/friend.service';
 import type { IItemService } from '@/services/item.service';
 import type { IProgressService } from '@/services/progress.service';
 import type { IWorldService } from '@/services/world.service';
@@ -37,7 +38,8 @@ export class WorldServer {
   constructor(
     worldService: IWorldService,
     itemService: IItemService,
-    private progressService: IProgressService
+    private progressService: IProgressService,
+    private friendService: Pick<IFriendService, 'getFriendIds'>
   ) {
     this.rooms = new LoadingCache(async (name) => {
       const { id, data, ownership } = await worldService.getOrCreateWorld(name);
@@ -69,15 +71,21 @@ export class WorldServer {
     return limit.take();
   }
 
-  /** `worldName` has to be in uppercase. Undefined if the player was gone before it was done. */
+  /**
+   * `worldName` has to be in uppercase. A player who is banned there gets for how long that still is, in ms.
+   * Undefined if the player was gone before it was done.
+   */
   async join(
     account: { accountId: string; username: string },
     worldName: string,
     socket: PlayerSocket
-  ): Promise<{ visit: Visit; snapshot: WorldSnapshot } | undefined> {
+  ): Promise<{ visit: Visit; snapshot: WorldSnapshot } | { banTimeLeft: number } | undefined> {
     const { accountId, username } = account;
     const [room, inventory] = await Promise.all([this.rooms.get(worldName), this.inventories.get(accountId)]);
     if (!socket.connected) return undefined;
+
+    const ban = room.getBan(accountId);
+    if (ban) return { banTimeLeft: ban.until - Date.now() };
 
     // Nothing below waits, so nothing can come in between
     this.kick(accountId, 'otherDevice', socket);
@@ -85,6 +93,7 @@ export class WorldServer {
     inventory.inUse = true;
     const visit = { room, player };
     this.visits.set(accountId, visit);
+    void this.tellFriendsWhere(accountId);
     return { visit, snapshot: room.getSnapshot(player) };
   }
 
@@ -95,6 +104,14 @@ export class WorldServer {
     this.visits.delete(player.accountId);
     player.inventory.inUse = false;
     room.leave(player, mayResume);
+    void this.tellFriendsWhere(player.accountId);
+  }
+
+  /** Puts another player out of the world for a while. Returns false if this player can't do that. */
+  ban({ room, player }: Visit, name: string): boolean {
+    const banned = room.ban(player, name);
+    if (banned) this.kick(banned.accountId, 'banned');
+    return banned !== undefined;
   }
 
   /** Ends an account's visit, if any. `successor` is the connection that takes over. */
@@ -106,6 +123,25 @@ export class WorldServer {
     if (socket === successor) return;
     socket.emit('kicked', reason);
     socket.disconnect();
+  }
+
+  /** Of the world a player is in, or null if they aren't playing */
+  getWorldName(accountId: string): string | null {
+    return this.visits.get(accountId)?.room.name ?? null;
+  }
+
+  /** Tells the friends who are playing too that this player is now in another world, or in none */
+  private async tellFriendsWhere(accountId: string): Promise<void> {
+    // Nobody to tell
+    if (this.visits.size === 0) return;
+    try {
+      for (const friendId of await this.friendService.getFriendIds(accountId)) {
+        // Where they are by now: finding the friends took a moment
+        this.visits.get(friendId)?.player.socket.emit('friendMoved', accountId, this.getWorldName(accountId));
+      }
+    } catch (error) {
+      console.error('Could not tell the friends of a player where they are', error);
+    }
   }
 
   /** Lets a player who is in a world know that their friends or requests are different now */

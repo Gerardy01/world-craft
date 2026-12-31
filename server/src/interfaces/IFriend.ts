@@ -15,3 +15,8 @@ export interface FriendListsReturn {
   /** Requests of this player that others didn't answer yet */
   sent: FriendRequestReturn[];
 }
+
+export interface FriendsWithWorldsReturn extends FriendListsReturn {
+  /** `world` is the name of the one they are in, or null if they aren't playing */
+  friends: (FriendReturn & { world: string | null })[];
+}

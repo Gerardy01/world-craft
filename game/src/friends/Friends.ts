@@ -16,6 +16,8 @@ export class Friends {
   private lists = EMPTY;
   /** Goes up with every question: an answer to an earlier one may be older. */
   private asked = 0;
+  /** Friends who moved since the last question, whose answer may not know that yet. */
+  private moved = new Map<string, string | null>();
 
   constructor(api: ApiClient) {
     this.api = api;
@@ -47,6 +49,12 @@ export class Friends {
     signal.addEventListener('abort', () => this.listeners.delete(listener));
   }
 
+  /** A friend entered a world, or stopped playing if that is null. */
+  setWorld(accountId: string, world: string | null): void {
+    this.moved.set(accountId, world);
+    this.update(this.lists);
+  }
+
   /** Requests also expire by themselves, so call this before showing them. Doesn't throw. */
   async refresh(): Promise<void> {
     try {
@@ -74,8 +82,18 @@ export class Friends {
 
   private async ask(answer: Promise<FriendLists>): Promise<void> {
     const number = ++this.asked;
+    this.moved = new Map();
     const lists = await answer;
-    if (number !== this.asked || JSON.stringify(lists) === JSON.stringify(this.lists)) return;
+    if (number === this.asked) this.update(lists);
+  }
+
+  private update(answer: FriendLists): void {
+    const friends = answer.friends.map((friend) => {
+      const world = this.moved.get(friend.id);
+      return world === undefined ? friend : { ...friend, world };
+    });
+    const lists = { ...answer, friends };
+    if (JSON.stringify(lists) === JSON.stringify(this.lists)) return;
     this.lists = lists;
     for (const listener of [...this.listeners]) listener();
   }

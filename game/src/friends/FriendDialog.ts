@@ -1,7 +1,7 @@
 import { openModal } from '../ui/modal';
 import './friends.css';
 
-/** A window over the game about friends. What is in it is made again with every change. */
+/** A window over the game about other players. What is in it is made again with every change. */
 export class FriendDialog {
   /** Aborted when it closes. */
   readonly signal: AbortSignal;
@@ -49,4 +49,22 @@ export function createText(text: string, className = ''): HTMLParagraphElement {
   paragraph.className = className;
   paragraph.textContent = text;
   return paragraph;
+}
+
+export function createHeading(text: string): HTMLElement {
+  const heading = document.createElement('h3');
+  heading.textContent = text;
+  return heading;
+}
+
+export function createList(rows: HTMLElement[]): HTMLElement {
+  const list = document.createElement('ul');
+  list.append(...rows);
+  return list;
+}
+
+export function createRow(...content: HTMLElement[]): HTMLElement {
+  const row = document.createElement('li');
+  row.append(...content);
+  return row;
 }

@@ -12,6 +12,7 @@ const SIGNED_OUT = 'You have been signed out. Please log in again.';
 /** What to tell a player who is back at the home screen without having left. */
 const END_NOTICES: Record<Exclude<EndReason, 'signedOut' | 'passwordChanged'>, string> = {
   otherDevice: 'You entered a world on another device or tab.',
+  banned: 'The owner banned you from this world.',
   failed: 'The connection was lost. Please enter again.',
 };
 
@@ -83,7 +84,9 @@ async function run(): Promise<never> {
     loading.hidden = false;
     setWorldInUrl(worldName);
     const reason = await (await game).playWorld(api, visit.connection, visit.snapshot);
-    if (reason === 'signedOut' || reason === 'passwordChanged') {
+    if (typeof reason === 'object') {
+      wanted = reason.goTo;
+    } else if (reason === 'signedOut' || reason === 'passwordChanged') {
       // The address keeps the world: logging in again leads back to it.
       account = undefined;
       notice = SIGNED_OUT;

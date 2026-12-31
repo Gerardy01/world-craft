@@ -1,12 +1,11 @@
 import type { Request, Response } from 'express';
-import type { FriendListsReturn } from '@/interfaces/IFriend';
+import type { FriendsWithWorldsReturn } from '@/interfaces/IFriend';
 import { friendOrchestration } from '@/orchestration';
-import { friendService } from '@/services';
 import { respondWithError } from '@/utils/httpErrors';
 
 class FriendController {
   static async getLists(req: Request, res: Response) {
-    return await respond(res, 'Friends fetched', friendService.getLists(req.user!.accountId));
+    return await respond(res, 'Friends fetched', friendOrchestration.getLists(req.user!.accountId));
   }
 
   static async sendRequest(req: Request, res: Response) {
@@ -26,7 +25,7 @@ class FriendController {
   }
 }
 
-async function respond(res: Response, message: string, lists: Promise<FriendListsReturn>) {
+async function respond(res: Response, message: string, lists: Promise<FriendsWithWorldsReturn>) {
   try {
     return res.json({ status: 'success', message, userMessage: '', data: await lists });
   } catch (e) {

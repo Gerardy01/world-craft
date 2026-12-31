@@ -8,6 +8,7 @@ export interface IFriendRepository {
   lockAccounts(ids: [string, string], transaction: Transaction): Promise<boolean>;
   areFriends(id: string, otherId: string, transaction: Transaction): Promise<boolean>;
   findFriends(accountId: string): Promise<Account[]>;
+  findFriendIds(accountId: string): Promise<string[]>;
   createFriendship(id: string, otherId: string, transaction: Transaction): Promise<void>;
   /** Returns whether they were friends */
   deleteFriendship(id: string, otherId: string): Promise<boolean>;
@@ -48,6 +49,13 @@ export class FriendRepository implements IFriendRepository {
       ],
     });
     return friendships.map((pair) => (pair.account_a_id === accountId ? pair.account_b! : pair.account_a!));
+  }
+
+  async findFriendIds(accountId: string): Promise<string[]> {
+    const friendships = await Friendship.findAll({
+      where: { [Op.or]: [{ account_a_id: accountId }, { account_b_id: accountId }] },
+    });
+    return friendships.map((pair) => (pair.account_a_id === accountId ? pair.account_b_id : pair.account_a_id));
   }
 
   async createFriendship(id: string, otherId: string, transaction: Transaction): Promise<void> {

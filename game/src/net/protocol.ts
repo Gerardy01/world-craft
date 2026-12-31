@@ -54,6 +54,8 @@ export interface PlayerInfo extends PlayerPosition {
   name: string;
   /** Ids of the items they have equipped. */
   equipped: number[];
+  /** Whether the owner of this world lets them build. */
+  coAdmin: boolean;
 }
 
 /** Who a world belongs to, and what that means for this player. */
@@ -78,7 +80,17 @@ export interface WorldSnapshot {
   devTool: boolean;
 }
 
-export type JoinResult = { ok: true; snapshot: WorldSnapshot } | { ok: false; code: string };
+/** `banTimeLeft` is in ms, for a player who is banned from the world. */
+export type JoinResult =
+  | { ok: true; snapshot: WorldSnapshot }
+  | { ok: false; code: string; banTimeLeft?: number };
+
+/** A player who can't enter the world for a while. */
+export interface BannedPlayer {
+  name: string;
+  /** In ms. */
+  timeLeft: number;
+}
 
 export interface PlaceResult {
   tile: TileState;
@@ -86,7 +98,7 @@ export interface PlaceResult {
 }
 
 /** Why the server ended a player's visit. */
-export type KickReason = 'otherDevice' | 'passwordChanged';
+export type KickReason = 'otherDevice' | 'passwordChanged' | 'banned';
 
 /** What another player did about being friends. */
 export interface FriendNews {
@@ -111,6 +123,16 @@ export interface ClientEvents {
   hurt(died: boolean): void;
   /** The dev tool: gives one of DEV_ITEMS. The answer is an `inventory`. */
   devGive(itemId: number): void;
+  /**
+   * The rest is only for the owner of the world. Puts a player out for an hour. The answer is
+   * whether that was possible: they may have just left.
+   */
+  ban(name: string, done: (ok: boolean) => void): void;
+  /** Lets a player build here too, or no longer. The answer is as for `ban`. */
+  setCoAdmin(name: string, coAdmin: boolean, done: (ok: boolean) => void): void;
+  getBans(done: (bans: BannedPlayer[]) => void): void;
+  /** The answer is who is still banned. */
+  unban(name: string, done: (bans: BannedPlayer[]) => void): void;
 }
 
 /** What the server tells the players in a world. */
@@ -125,7 +147,7 @@ export interface ServerEvents {
   /** `playerId` is who dropped it, unless it came out of a block. */
   itemDropped(item: DroppedItem, playerId?: number): void;
   itemPickedUp(itemId: number, playerId: number): void;
-  /** The world was locked, or its lock was removed. */
+  /** The world was locked, its lock was removed, or the player became a co-admin or no longer is one. */
   access(access: WorldAccess): void;
   /** The player's own items. */
   inventory(stacks: ItemStack[]): void;
@@ -133,9 +155,14 @@ export interface ServerEvents {
   playerLeft(playerId: number): void;
   playerEquipped(playerId: number, equipped: number[]): void;
   playerHurt(playerId: number, died: boolean): void;
+  playerCoAdmin(playerId: number, coAdmin: boolean): void;
+  /** The owner put a player out, who is still here until `playerLeft`. */
+  playerBanned(playerId: number): void;
   playersMoved(players: PlayerPosition[]): void;
   /** The player's friends or requests are different now. With null there is nothing to tell them about it. */
   friendsChanged(news: FriendNews | null): void;
+  /** A friend, by account id, entered this world, or stopped playing if it is null. */
+  friendMoved(accountId: string, world: string | null): void;
   /** The player has to be here: the server refused their last move. */
   moveTo(x: number, y: number): void;
   kicked(reason: KickReason): void;

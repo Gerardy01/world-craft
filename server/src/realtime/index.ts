@@ -1,4 +1,4 @@
 import { WorldServer } from '@/realtime/WorldServer';
-import { itemService, progressService, worldService } from '@/services';
+import { friendService, itemService, progressService, worldService } from '@/services';
 
-export const worldServer = new WorldServer(worldService, itemService, progressService);
+export const worldServer = new WorldServer(worldService, itemService, progressService, friendService);

@@ -11,6 +11,7 @@ const MAX_RECEIVED = 100;
 
 export interface IFriendService {
   getLists(accountId: string): Promise<FriendListsReturn>;
+  getFriendIds(accountId: string): Promise<string[]>;
   /**
    * Asks a player to be friends. If that player had already asked the same, they now are.
    * Returns the id of the other player.
@@ -40,6 +41,10 @@ export class FriendService implements IFriendService {
       received: received.map(({ sender, expires_at }) => toRequestReturn(sender!, expires_at)),
       sent: sent.map(({ receiver, expires_at }) => toRequestReturn(receiver!, expires_at)),
     };
+  }
+
+  async getFriendIds(accountId: string): Promise<string[]> {
+    return await this.friendRepository.findFriendIds(accountId);
   }
 
   async sendRequest(senderId: string, username: string): Promise<{ receiverId: string; accepted: boolean }> {

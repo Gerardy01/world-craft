@@ -64,6 +64,8 @@ function handlePlayer(
     if (!worldServer.mayJoin(account.accountId)) return { ok: false, code: '429' };
     const joined = await worldServer.join(account, name.data, socket);
     if (!joined) return { ok: false, code: '500' };
+    // The game explains this one, with the time
+    if ('banTimeLeft' in joined) return { ok: false, code: 'WORLD002', banTimeLeft: joined.banTimeLeft };
     visit = joined.visit;
     return { ok: true, snapshot: joined.snapshot };
   };
@@ -115,6 +117,23 @@ function handlePlayer(
   });
 
   socket.on('devGive', (itemId) => visit?.room.devGive(visit.player, itemId));
+
+  socket.on('ban', (name, done) => {
+    if (visit && typeof done === 'function') done(worldServer.ban(visit, name));
+  });
+
+  socket.on('setCoAdmin', (name, coAdmin, done) => {
+    if (!visit || typeof coAdmin !== 'boolean' || typeof done !== 'function') return;
+    done(visit.room.setCoAdmin(visit.player, name, coAdmin));
+  });
+
+  socket.on('getBans', (done) => {
+    if (visit && typeof done === 'function') done(visit.room.getBans(visit.player));
+  });
+
+  socket.on('unban', (name, done) => {
+    if (visit && typeof done === 'function') done(visit.room.unban(visit.player, name));
+  });
 
   socket.on('disconnect', (reason) => {
     if (visit) worldServer.leave(visit, reason !== 'client namespace disconnect');

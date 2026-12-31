@@ -11,13 +11,19 @@ export interface SentCode {
   token: string;
 }
 
-export interface Friend {
+/** Another player. */
+export interface OtherPlayer {
   /** Of their account. */
   id: string;
   username: string;
 }
 
-export interface FriendRequest extends Friend {
+export interface Friend extends OtherPlayer {
+  /** Name of the world they are in, or null if they aren't playing. */
+  world: string | null;
+}
+
+export interface FriendRequest extends OtherPlayer {
   /** As in JSON: a date in ISO format. */
   expiresAt: string;
 }
@@ -69,6 +75,8 @@ const MESSAGES: Record<string, string> = {
   FRIEND008: 'You are no longer friends.',
   FRIEND006: 'This player no longer exists.',
   WORLD001: 'A world name can only have letters and numbers, up to 24.',
+  WORLD002: 'You are banned from this world for now.',
+  WORLD003: 'This player is no longer here.',
   429: 'Too many tries. Please wait a few minutes.',
 };
 

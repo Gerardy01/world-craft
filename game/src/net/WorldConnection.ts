@@ -1,5 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
 import {
+  type BannedPlayer,
   type ClientEvents,
   type KickReason,
   type ServerEvents,
@@ -10,6 +11,8 @@ import { ApiError, type ApiClient, SignedOutError } from '../api/ApiClient';
 
 /** Time for the server to answer a request to enter, in ms. */
 const JOIN_TIMEOUT = 10_000;
+/** Same for what the owner of a world asks. */
+const ANSWER_TIMEOUT = 5000;
 /** Time between tries to connect again: from the first to the longest, in ms. */
 const RETRY_DELAY = 500;
 const MAX_RETRY_DELAY = 4000;
@@ -24,6 +27,8 @@ export type WorldEvents = Omit<ServerEvents, 'kicked'> & {
 /** Why the visit is over without the player having left. */
 export type EndReason = KickReason | 'signedOut' | 'failed';
 
+type AnsweringSocket = ReturnType<Socket<ServerEvents, ClientEvents>['timeout']>;
+
 const FORWARDED = [
   'tile',
   'playerSwung',
@@ -35,8 +40,11 @@ const FORWARDED = [
   'playerLeft',
   'playerEquipped',
   'playerHurt',
+  'playerCoAdmin',
+  'playerBanned',
   'playersMoved',
   'friendsChanged',
+  'friendMoved',
   'moveTo',
 ] as const satisfies (keyof WorldEvents)[];
 
@@ -144,11 +152,40 @@ export class WorldConnection {
     this.socket.emit('devGive', ...args);
   };
 
+  /** This and the ones below are only for the owner of the world. They throw an ApiError. */
+  async ban(name: string): Promise<void> {
+    if (!(await this.ask((socket) => socket.emitWithAck('ban', name)))) throw ApiError.fromCode('WORLD003');
+  }
+
+  async setCoAdmin(name: string, coAdmin: boolean): Promise<void> {
+    const done = await this.ask((socket) => socket.emitWithAck('setCoAdmin', name, coAdmin));
+    if (!done) throw ApiError.fromCode('WORLD003');
+  }
+
+  getBans(): Promise<BannedPlayer[]> {
+    return this.ask((socket) => socket.emitWithAck('getBans'));
+  }
+
+  /** Returns who is still banned. */
+  unban(name: string): Promise<BannedPlayer[]> {
+    return this.ask((socket) => socket.emitWithAck('unban', name));
+  }
+
   /** Leaves the world. */
   close(): void {
     this.closed = true;
     this.listener = undefined;
     this.socket.disconnect();
+  }
+
+  private async ask<T>(send: (socket: AnsweringSocket) => Promise<T>): Promise<T> {
+    // Otherwise it would be sent once there is a connection again
+    if (!this.socket.connected) throw ApiError.fromCode('NETWORK');
+    try {
+      return await send(this.socket.timeout(ANSWER_TIMEOUT));
+    } catch {
+      throw ApiError.fromCode('NETWORK');
+    }
   }
 
   private tell(happened: (listener: WorldEvents) => void): void {
@@ -189,7 +226,8 @@ export class WorldConnection {
       // Lost it again, which makes it connect again too
       if (!this.socket.connected) return;
       console.warn('Could not enter the world again', error);
-      if (error instanceof ApiError && error.code !== 'NETWORK') this.end('failed');
+      if (error instanceof ApiError && error.code === 'WORLD002') this.end('banned');
+      else if (error instanceof ApiError && error.code !== 'NETWORK') this.end('failed');
       else this.socket.disconnect().connect();
     }
   }
@@ -224,7 +262,14 @@ export class WorldConnection {
       .catch(() => {
         throw ApiError.fromCode('NETWORK');
       });
-    if (!result.ok) throw ApiError.fromCode(result.code);
+    if (!result.ok) {
+      if (result.banTimeLeft === undefined) throw ApiError.fromCode(result.code);
+      const minutes = Math.ceil(result.banTimeLeft / 60_000);
+      throw new ApiError(
+        result.code,
+        `You are banned from this world for ${minutes} more ${minutes === 1 ? 'minute' : 'minutes'}.`,
+      );
+    }
     return result.snapshot;
   }
 }

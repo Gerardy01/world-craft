@@ -3,6 +3,7 @@ import { getBlock } from '@/game/blocks/blocks';
 import { TILE_SIZE } from '@/game/config';
 import { DEV_ITEMS } from '@/game/items/devItems';
 import type {
+  BannedPlayer,
   ClientEvents,
   PlayerInfo,
   PlayerPosition,
@@ -18,13 +19,15 @@ import { getPlayerBox, standingIn } from '@/game/world/playerBox';
 import { getReach, isInArea, overlapsTile } from '@/game/world/reach';
 import { World } from '@/game/world/World';
 import { MovementLimit, TokenBucket } from '@/realtime/limits';
-import { getAccess, NO_OWNER, type WorldOwnership } from '@/realtime/WorldOwnership';
+import { type Ban, getAccess, getActiveBans, NO_OWNER, type WorldOwnership } from '@/realtime/WorldOwnership';
 import type { PlayerInventory } from '@/realtime/PlayerInventory';
 
 export type PlayerSocket = Socket<ClientEvents, ServerEvents>;
 
 /** Someone who lost the connection can continue where they were for this long, in ms */
 const RESUME_TIME = 60_000;
+/** How long a ban lasts, in ms */
+const BAN_TIME = 60 * 60 * 1000;
 /** How far around the middle of a tile dropped items end up, in pixels. Leaves a gap to whoever dropped them. */
 const DROP_SPREAD = 8;
 
@@ -38,7 +41,7 @@ export interface RoomPlayer extends PlayerPosition {
   /** A bit over how fast the game itself does these */
   hits: TokenBucket;
   places: TokenBucket;
-  /** For equipping, dropping, trashing, getting hurt and the dev tool */
+  /** For equipping, dropping, trashing, getting hurt, the dev tool, and what only the owner can do */
   changes: TokenBucket;
 }
 
@@ -63,6 +66,10 @@ export class WorldRoom {
   ) {
     this.world = World.fromData(data);
     this.items = new DroppedItems(data.droppedItems);
+  }
+
+  get name(): string {
+    return this.data.name;
   }
 
   get ownership(): WorldOwnership {
@@ -96,7 +103,7 @@ export class WorldRoom {
       places: new TokenBucket(15, 15),
       changes: new TokenBucket(10, 20),
     };
-    this.broadcast((other) => other.emit('playerJoined', toInfo(player)));
+    this.broadcast((other) => other.emit('playerJoined', this.toInfo(player)));
     this.players.set(player.id, player);
     return player;
   }
@@ -106,8 +113,8 @@ export class WorldRoom {
     return {
       world: this.getData(),
       damaged: this.world.damagedTiles().map(({ x, y }) => this.world.getTile(x, y)),
-      you: toInfo(player),
-      players: [...this.players.values()].filter((other) => other !== player).map(toInfo),
+      you: this.toInfo(player),
+      players: [...this.players.values()].filter((other) => other !== player).map((other) => this.toInfo(other)),
       inventory: player.inventory.stacks,
       access: getAccess(this.owners, player.accountId),
       devTool: mayUseDevTool(player),
@@ -174,7 +181,7 @@ export class WorldRoom {
       const tile = this.world.getTile(x, y);
       this.broadcast((other) => other.emit('tile', tile, false, player.id), player);
       if (getBlock(blockId)?.locksWorld) {
-        this.setOwners({ admin: { id: player.accountId, name: player.name }, subAdminIds: [] });
+        this.setOwners({ admin: { id: player.accountId, name: player.name }, subAdminIds: [], bans: [] });
       }
     }
     return this.world.getTile(x, y);
@@ -209,6 +216,54 @@ export class WorldRoom {
   devGive(player: RoomPlayer, itemId: number): void {
     const item = DEV_ITEMS.find((other) => other.itemId === itemId);
     if (item && mayUseDevTool(player) && player.changes.take()) this.give(player, itemId, item.count);
+  }
+
+  /** Undefined if they may enter */
+  getBan(accountId: string): Ban | undefined {
+    return getActiveBans(this.owners).find(({ id }) => id === accountId);
+  }
+
+  /** Returns who is banned now, and has to be put out. Undefined if this player can't ban them. */
+  ban(owner: RoomPlayer, name: string): RoomPlayer | undefined {
+    const target = this.findOther(owner, name);
+    if (!target || !this.mayManage(owner)) return undefined;
+    const { id, name: bannedName, accountId } = target;
+    this.owners = {
+      ...this.owners,
+      // Coming back later, they shouldn't be able to build
+      subAdminIds: this.owners.subAdminIds.filter((other) => other !== accountId),
+      bans: [...getActiveBans(this.owners), { id: accountId, name: bannedName, until: Date.now() + BAN_TIME }],
+    };
+    this.dirty = true;
+    this.broadcast((other) => other.emit('playerBanned', id), target);
+    return target;
+  }
+
+  unban(owner: RoomPlayer, name: string): BannedPlayer[] {
+    if (this.mayManage(owner)) {
+      this.owners = { ...this.owners, bans: getActiveBans(this.owners).filter((ban) => ban.name !== name) };
+      this.dirty = true;
+    }
+    return this.getBans(owner);
+  }
+
+  /** Nobody, for a player who doesn't own the world */
+  getBans(owner: RoomPlayer): BannedPlayer[] {
+    if (!this.isOwner(owner)) return [];
+    return getActiveBans(this.owners).map(({ name, until }) => ({ name, timeLeft: until - Date.now() }));
+  }
+
+  /** Returns false if this player can't do that */
+  setCoAdmin(owner: RoomPlayer, name: string, coAdmin: boolean): boolean {
+    const target = this.findOther(owner, name);
+    if (!target || !this.mayManage(owner)) return false;
+    const { id, accountId, socket } = target;
+    const others = this.owners.subAdminIds.filter((other) => other !== accountId);
+    this.owners = { ...this.owners, subAdminIds: coAdmin ? [...others, accountId] : others };
+    this.dirty = true;
+    this.broadcast((other) => other.emit('playerCoAdmin', id, coAdmin));
+    socket.emit('access', getAccess(this.owners, accountId));
+    return true;
   }
 
   /** Gives a player the items they are touching, as far as they can carry more */
@@ -262,6 +317,25 @@ export class WorldRoom {
 
   private playersAt(x: number, y: number): RoomPlayer[] {
     return [...this.players.values()].filter((player) => overlapsTile(getPlayerBox(player), x, y));
+  }
+
+  private isOwner({ accountId }: RoomPlayer): boolean {
+    return this.owners.admin?.id === accountId;
+  }
+
+  /** Whether a player can change something now that only the owner can */
+  private mayManage(player: RoomPlayer): boolean {
+    return this.isOwner(player) && player.changes.take();
+  }
+
+  private findOther(player: RoomPlayer, name: string): RoomPlayer | undefined {
+    return [...this.players.values()].find((other) => other !== player && other.name === name);
+  }
+
+  private toInfo(player: RoomPlayer): PlayerInfo {
+    const { name, accountId, inventory } = player;
+    const coAdmin = this.owners.subAdminIds.includes(accountId);
+    return { ...toPosition(player), name, equipped: inventory.equipped, coAdmin };
   }
 
   private setOwners(owners: WorldOwnership): void {
@@ -318,8 +392,4 @@ function mayUseDevTool(_player: RoomPlayer): boolean {
 function toPosition({ id, x, y, facing }: RoomPlayer): PlayerPosition {
   // A tenth of a pixel is plenty for drawing
   return { id, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, facing };
-}
-
-function toInfo(player: RoomPlayer): PlayerInfo {
-  return { ...toPosition(player), name: player.name, equipped: player.inventory.equipped };
 }

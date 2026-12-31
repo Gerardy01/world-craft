@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { TILE_SIZE } from './config';
-import { WRENCH_ICON } from './ui/icons';
 import './ui/nameLabel.css';
+import { createWrenchButton } from './ui/wrenchButton';
 
 /** How far above the character's tile the name is, in pixels of the world: just clear of hair and hats. */
 const HEAD_ROOM = 4;
@@ -24,7 +24,7 @@ export class NameLabel {
     this.name = name;
     this.element.className = 'name-label';
     this.element.textContent = name;
-    if (onWrench) this.element.append(createWrench(name, onWrench));
+    if (onWrench) this.element.append(createWrenchButton(name, onWrench));
     this.follow(player);
     // Behind the buttons and menus, which come later in the page.
     scene.game.canvas.after(this.element);
@@ -60,18 +60,4 @@ export class NameLabel {
     const top = (this.y - worldView.y) * zoom;
     this.element.style.transform = `translate(${left}px, ${top}px) translate(-50%, -100%)`;
   }
-}
-
-function createWrench(name: string, onPress: () => void): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'name-wrench';
-  button.ariaLabel = `Wrench ${name}`;
-  button.innerHTML = `<svg viewBox="0 0 24 24">${WRENCH_ICON}</svg>`;
-  button.addEventListener('click', () => {
-    // Otherwise the button keeps focus and Space (jump) would press it again.
-    button.blur();
-    onPress();
-  });
-  return button;
 }

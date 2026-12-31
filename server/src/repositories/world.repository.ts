@@ -32,11 +32,11 @@ export class WorldRepository implements IWorldRepository {
   async update(
     id: number,
     { blocks, walls, droppedItems }: WorldData,
-    { admin, subAdminIds }: WorldOwnership,
+    { admin, subAdminIds, bans }: WorldOwnership,
     transaction: Transaction
   ): Promise<void> {
     await World.update(
-      { blocks, walls, dropped_items: droppedItems, admin_id: admin?.id ?? null, sub_admin_ids: subAdminIds },
+      { blocks, walls, dropped_items: droppedItems, admin_id: admin?.id ?? null, sub_admin_ids: subAdminIds, bans },
       { where: { id }, transaction }
     );
   }

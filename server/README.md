@@ -31,7 +31,7 @@ Everything is under `/api/v1` and answers with `{ status, message, userMessage, 
 | `POST /logout` | (refresh cookie) | |
 | 🔒 `GET /account/me` | | the account |
 | 🔒 `PATCH /account/username` | `username` | the account and a new `accessToken` |
-| 🔒 `GET /friends` | | `friends`, and the open requests in `received` and `sent` |
+| 🔒 `GET /friends` | | `friends`, with the `world` each is in or null, and the open requests in `received` and `sent` |
 | 🔒 `POST /friends/request` | `username` | like `GET /friends`. Accepts instead if that player had already asked |
 | 🔒 `POST /friends/accept` | `accountId` of the sender | like `GET /friends` |
 | 🔒 `POST /friends/decline` | `accountId` of the sender | like `GET /friends`. The sender may ask again |
@@ -39,7 +39,7 @@ Everything is under `/api/v1` and answers with `{ status, message, userMessage, 
 
 Access tokens last 15 minutes. A refresh token lasts 7 days and is replaced on every use.
 
-A friend request that isn't answered expires after 3 days; until then the sender can't send another. A player can have at most 100 requests to answer. Players who are in a world hear about changes through `friendsChanged` on the live connection.
+A friend request that isn't answered expires after 3 days; until then the sender can't send another. A player can have at most 100 requests to answer. Players who are in a world hear about changes through `friendsChanged` on the live connection, and through `friendMoved` when a friend enters or leaves a world. A friend is online while in a world: that is known from the live connection, so there is no separate heartbeat.
 
 ## Live connection
 
@@ -47,7 +47,7 @@ Playing goes over [Socket.IO](https://socket.io) on the same port, at `/api/sock
 
 The server decides every hit, placement, drop and pickup. It gets positions from the game and only checks that they aren't too fast or outside the world, so it would not notice someone walking through blocks.
 
-A world belongs to whoever places a world lock in it, until they break that lock. Only they (`admin_id`) and those in `sub_admin_ids` can then hit and place blocks; there is no way to add sub admins yet other than in the database. The rules are in [`src/game/world/access.ts`](src/game/world/access.ts).
+A world belongs to whoever places a world lock in it, until they break that lock. Only they (`admin_id`) and those in `sub_admin_ids` can then hit and place blocks. The owner adds and removes those (`setCoAdmin`; the game calls them co-admins) and can `ban` a player who is there for an hour. Bans are in `worlds.bans`, are checked in `join`, and go away along with the lock. The rules for building are in [`src/game/world/access.ts`](src/game/world/access.ts).
 
 Players can hit any tile in reach. Another player there takes the hit instead of the wall behind them, and is shoved: the server decides who, and their own game moves them.
 

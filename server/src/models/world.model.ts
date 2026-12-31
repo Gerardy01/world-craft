@@ -1,6 +1,7 @@
 import { DataTypes, Model } from 'sequelize';
 import type { DroppedItem } from '@/game/world/DroppedItems';
 import type Account from '@/models/account.model';
+import type { Ban } from '@/realtime/WorldOwnership';
 import sequelize from '@/config/database';
 
 class World extends Model {
@@ -17,6 +18,8 @@ class World extends Model {
   declare public admin_id: string | null;
   /** Accounts that may build there too */
   declare public sub_admin_ids: string[];
+  /** Accounts that can't enter for now */
+  declare public bans: Ban[];
   /** Only if it was asked for */
   declare public readonly admin?: Account | null;
   declare public readonly created_at: Date;
@@ -36,6 +39,7 @@ World.init(
     dropped_items: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
     admin_id: { type: DataTypes.UUID, allowNull: true },
     sub_admin_ids: { type: DataTypes.ARRAY(DataTypes.UUID), allowNull: false, defaultValue: [] },
+    bans: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
   },
   { sequelize, modelName: 'World', tableName: 'worlds' }
 );

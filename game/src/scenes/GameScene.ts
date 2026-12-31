@@ -20,10 +20,12 @@ import { Player } from '../entities/Player';
 import { BlockOverlay } from '../BlockOverlay';
 import { Friends } from '../friends/Friends';
 import { FriendsMenu } from '../friends/FriendsMenu';
+import { LockDialog } from '../friends/LockDialog';
 import { PlayerDialog } from '../friends/PlayerDialog';
 import { HitSmoke, loadHitSmoke } from '../HitSmoke';
 import { HitWind, loadHitWind } from '../HitWind';
 import { Inventory } from '../inventory/Inventory';
+import { LockWrench } from '../LockWrench';
 import type { WorldConnection, WorldEvents } from '../net/WorldConnection';
 import { NameLabel } from '../NameLabel';
 import { RemotePlayers } from '../RemotePlayers';
@@ -68,7 +70,7 @@ export class GameScene extends Phaser.Scene {
   private background!: Background;
   private readonly connection: WorldConnection;
   private readonly snapshot: WorldSnapshot;
-  private readonly onLeave: () => void;
+  private readonly onLeave: (goTo?: string) => void;
   private readonly world: World;
   private tiles!: WorldTiles;
   private player!: Player;
@@ -100,6 +102,9 @@ export class GameScene extends Phaser.Scene {
   private readonly friends: Friends;
   /** About another player, or already closed. */
   private playerDialog?: PlayerDialog;
+  private lockWrench!: LockWrench;
+  /** About the world lock, or already closed. */
+  private lockDialog?: LockDialog;
   /** The player's own id in the world. */
   private playerId = 0;
   private online = true;
@@ -111,8 +116,11 @@ export class GameScene extends Phaser.Scene {
   private controls!: Controls;
   private touch?: TouchControls;
 
-  /** `snapshot` is the world as it was when entering it through `connection`. `onLeave` ends the visit. */
-  constructor(api: ApiClient, connection: WorldConnection, snapshot: WorldSnapshot, onLeave: () => void) {
+  /**
+   * `snapshot` is the world as it was when entering it through `connection`.
+   * `onLeave` ends the visit, to go to another world if that is given.
+   */
+  constructor(api: ApiClient, connection: WorldConnection, snapshot: WorldSnapshot, onLeave: (goTo?: string) => void) {
     super('GameScene');
     this.connection = connection;
     this.snapshot = snapshot;
@@ -145,8 +153,13 @@ export class GameScene extends Phaser.Scene {
 
     this.remotePlayers = new RemotePlayers(this, (name) => {
       this.playerDialog?.close();
-      this.playerDialog = new PlayerDialog(this.friends, name);
+      this.playerDialog = new PlayerDialog(this.friends, name, {
+        isCoAdmin: (other) => (this.access.role === 'owner' ? this.remotePlayers.isCoAdmin(other) : undefined),
+        setCoAdmin: (other, coAdmin) => this.connection.setCoAdmin(other, coAdmin),
+        ban: (other) => this.connection.ban(other),
+      });
     });
+    this.lockWrench = new LockWrench(this, () => this.openLock());
     this.player = new Player(this, this.snapshot.you);
     this.character = new Character(this, this.player.x, this.player.y);
     this.hitWind = new HitWind(this);
@@ -180,7 +193,7 @@ export class GameScene extends Phaser.Scene {
       {
         onSelect: () => {
           this.tileInput.cancel();
-          this.remotePlayers.showWrench(this.inventoryPanel.isWrenching);
+          this.showWrenches();
         },
         onEquip: (itemId, equipped) => {
           if (this.online) this.connection.equip(itemId, equipped);
@@ -210,12 +223,13 @@ export class GameScene extends Phaser.Scene {
       onRespawn: () => {
         if (this.online && !this.respawning) this.die();
       },
-      onExit: this.onLeave,
+      onExit: () => this.onLeave(),
     });
-    const friendsMenu = new FriendsMenu(this.friends);
+    const friendsMenu = new FriendsMenu(this.friends, this.snapshot.world.name, (world) => this.onLeave(world));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       friendsMenu.destroy();
       this.playerDialog?.close();
+      this.lockDialog?.close();
       zoom.destroy();
       this.tileInput.destroy();
       this.inventoryPanel.destroy();
@@ -307,12 +321,15 @@ export class GameScene extends Phaser.Scene {
     if (blockId === undefined) this.blockOverlay.hideReach();
     else this.blockOverlay.drawReach(reach, this.world);
 
-    // The wrench is for other players only.
+    const action = this.tileInput.poll(heldTime);
+    // The wrench is for other players and the lock only, from any distance.
     if (this.inventoryPanel.isWrenching) {
+      if (!action) return;
       this.tileInput.cancel();
+      const { x, y } = action.tile;
+      if (this.access.role === 'owner' && this.world.getBlock(x, y)?.locksWorld) this.openLock();
       return;
     }
-    const action = this.tileInput.poll(heldTime);
     if (!action || !isInArea(reach, action.tile.x, action.tile.y)) return;
     const { tile, isNewPress } = action;
 
@@ -324,6 +341,27 @@ export class GameScene extends Phaser.Scene {
     } else if (this.place(tile, blockId)) {
       this.tileInput.confirm(PLACE_DELAY);
     }
+  }
+
+  private openLock(): void {
+    this.lockDialog?.close();
+    this.lockDialog = new LockDialog(this.connection);
+  }
+
+  /** The wrenches beside names, and on the lock for its owner, for as long as the wrench is selected. */
+  private showWrenches(): void {
+    const { isWrenching } = this.inventoryPanel;
+    this.remotePlayers.showWrench(isWrenching);
+    this.lockWrench.show(isWrenching && this.access.role === 'owner' ? this.findLock() : undefined);
+  }
+
+  private findLock(): Tile | undefined {
+    for (let y = 0; y < this.world.height; y++) {
+      for (let x = 0; x < this.world.width; x++) {
+        if (this.world.getBlock(x, y)?.locksWorld) return { x, y };
+      }
+    }
+    return undefined;
   }
 
   /** The tile that the middle of the player is in. */
@@ -338,7 +376,7 @@ export class GameScene extends Phaser.Scene {
     const block = this.world.getBlock(x, y);
     if (!block?.interactive || this.time.now < this.interactAt) return false;
     this.tileInput.cancel();
-    block.onInteract({ exit: this.onLeave });
+    block.onInteract({ exit: () => this.onLeave() });
     return true;
   }
 
@@ -598,14 +636,33 @@ export class GameScene extends Phaser.Scene {
         else if (target) this.sounds.playFromOther('pickup', target.x, target.y);
       },
       access: (access) => {
+        const sameOwner = access.owner === this.access.owner;
         this.showAccess(access);
-        if (access.owner === null) this.toast.show('The world lock is gone. Everyone can build here now.');
+        if (sameOwner && access.role === 'builder') this.toast.show(`${access.owner} made you a co-admin!`);
+        else if (sameOwner) this.toast.show('You are no longer a co-admin here.');
+        else if (access.owner === null) this.toast.show('The world lock is gone. Everyone can build here now.');
         else if (access.role === 'owner') this.toast.show('This world is yours now!');
         else this.toast.show(`${access.owner} locked this world.`);
       },
       inventory: (stacks) => this.inventory.update(stacks),
-      playerJoined: (player) => this.remotePlayers.add(player),
-      playerLeft: (id) => this.remotePlayers.remove(id),
+      playerJoined: (player) => {
+        this.remotePlayers.add(player);
+        this.playerDialog?.updateOwner();
+      },
+      playerLeft: (id) => {
+        this.remotePlayers.remove(id);
+        this.playerDialog?.updateOwner();
+      },
+      playerCoAdmin: (id, coAdmin) => {
+        this.remotePlayers.setCoAdmin(id, coAdmin);
+        this.playerDialog?.updateOwner();
+      },
+      playerBanned: (id) => {
+        this.sounds.play('ban');
+        const sprite = this.remotePlayers.getSprite(id);
+        if (sprite) this.hitSmoke.puff(sprite.x, sprite.y, true);
+        this.toast.show(`${this.remotePlayers.getName(id)} was banned from this world.`);
+      },
       playerEquipped: (id, equipped) => this.remotePlayers.setEquipped(id, equipped),
       playerHurt: (id, died) => {
         this.remotePlayers.hurt(id, died);
@@ -618,6 +675,7 @@ export class GameScene extends Phaser.Scene {
         if (news?.type === 'requested') this.toast.show(`${news.username} sent you a friend request.`);
         else if (news?.type === 'accepted') this.toast.show(`You and ${news.username} are friends now!`);
       },
+      friendMoved: (accountId, world) => this.friends.setWorld(accountId, world),
       moveTo: (x, y) => this.player.teleport({ x, y }),
       disconnected: () => this.setOnline(false),
       reconnected: (snapshot) => {
@@ -657,6 +715,9 @@ export class GameScene extends Phaser.Scene {
     this.access = access;
     this.nameLabel.showOwner(access.owner);
     this.remotePlayers.setOwner(access.owner);
+    this.showWrenches();
+    this.playerDialog?.updateOwner();
+    if (access.role !== 'owner') this.lockDialog?.close();
   }
 
   /** Without a connection the player is frozen, as nothing they do would count. */

@@ -20,6 +20,9 @@ const GROUND_SPEED = 20;
 const JUMP_DISTANCE = 4 * TILE_SIZE;
 
 interface RemotePlayer {
+  name: string;
+  /** Whether the owner of the world lets them build. */
+  coAdmin: boolean;
   character: Character;
   facing: 1 | -1;
   label: NameLabel;
@@ -45,7 +48,7 @@ export class RemotePlayers {
     this.container = scene.add.container();
   }
 
-  add({ id, name, x, y, facing, equipped }: PlayerInfo): void {
+  add({ id, name, x, y, facing, equipped, coAdmin }: PlayerInfo): void {
     this.remove(id);
     const centre = toSpriteCentre({ x, y });
     const character = new Character(this.scene, centre.x, centre.y);
@@ -54,7 +57,14 @@ export class RemotePlayers {
     label.showOwner(this.owner);
     label.showWrench(this.wrenchShown);
     this.container.add(character);
-    this.players.set(id, { character, facing, label, steps: [{ x, y, time: performance.now() }] });
+    this.players.set(id, {
+      name,
+      coAdmin,
+      character,
+      facing,
+      label,
+      steps: [{ x, y, time: performance.now() }],
+    });
   }
 
   /** Whether there is a wrench beside every name. */
@@ -65,7 +75,25 @@ export class RemotePlayers {
 
   setOwner(owner: string | null): void {
     this.owner = owner;
-    for (const { label } of this.players.values()) label.showOwner(owner);
+    for (const player of this.players.values()) {
+      player.label.showOwner(owner);
+      // They were the co-admins of someone.
+      if (owner === null) player.coAdmin = false;
+    }
+  }
+
+  setCoAdmin(id: number, coAdmin: boolean): void {
+    const player = this.players.get(id);
+    if (player) player.coAdmin = coAdmin;
+  }
+
+  /** Undefined if there is no player here with this name. */
+  isCoAdmin(name: string): boolean | undefined {
+    return [...this.players.values()].find((player) => player.name === name)?.coAdmin;
+  }
+
+  getName(id: number): string | undefined {
+    return this.players.get(id)?.name;
   }
 
   remove(id: number): void {
