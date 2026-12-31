@@ -7,8 +7,6 @@ import './mod.css';
 
 interface AddItemOptions {
   createIcon: (itemId: number) => HTMLElement;
-  /** How many the player has at this moment. */
-  getCount: (itemId: number) => number;
   /** May throw an ApiError with a message for the player. */
   onAdd: (itemId: number) => void | Promise<void>;
 }
@@ -21,7 +19,7 @@ export class AddItemDialog {
   private readonly grid = document.createElement('div');
   private readonly nothing = createText('No items found.', 'friend-note');
   private readonly tabs = new Map<ItemCategory | 'All', HTMLButtonElement>();
-  private readonly items: { itemId: number; name: string; button: HTMLElement; count: HTMLElement }[];
+  private readonly items: { itemId: number; name: string; button: HTMLElement }[];
   private category: ItemCategory | 'All' = 'All';
 
   constructor(options: AddItemOptions) {
@@ -51,23 +49,13 @@ export class AddItemDialog {
     this.items = MOD_ITEMS.map(({ itemId, count }) => {
       const name = getItemName(itemId);
       const button = createButton('mod-item', `Add ${count} ${name}`, () => void this.add(itemId));
-      const owned = document.createElement('small');
-      button.append(options.createIcon(itemId), name, owned);
-      return { itemId, name, button, count: owned };
+      button.append(options.createIcon(itemId), name);
+      return { itemId, name, button };
     });
     grid.append(...this.items.map(({ button }) => button));
     // Enter puts away a phone's keyboard, which covers the items
     this.dialog.show(createForm(search, () => search.blur()), tabs, grid, nothing);
     this.filter();
-    this.update();
-  }
-
-  /** Call when the player's items changed. */
-  update(): void {
-    for (const { itemId, count } of this.items) {
-      const owned = this.options.getCount(itemId);
-      count.textContent = owned > 0 ? `You have ${owned}` : '';
-    }
   }
 
   close(): void {

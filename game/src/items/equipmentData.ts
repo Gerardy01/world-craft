@@ -224,12 +224,12 @@ export const EQUIPMENT_DATA = {
     bonus: { airJumps: 1 },
     image: 'items/wings.png',
   },
-  angelWings: {
+  cupidWing: {
     id: 1020,
-    name: 'angel wings',
+    name: 'cupid wing',
     slot: 'back',
     bonus: { airJumps: 1 },
-    image: 'items/angel-wings.png',
+    image: 'items/cupid-wing.png',
   },
   cape: {
     id: 1021,

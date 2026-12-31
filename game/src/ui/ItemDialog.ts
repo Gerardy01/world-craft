@@ -49,8 +49,7 @@ export class ItemDialog {
     this.input.autocomplete = 'off';
     this.input.enterKeyHint = 'done';
     this.input.ariaLabel = 'How many';
-    // All of them to begin with, but only one of what can't be undone.
-    this.input.value = String(warning ? 1 : options.getMax());
+    this.input.value = '1';
     const less = createButton('−', 'item-dialog-step', () => this.setAmount(this.amount - 1));
     less.ariaLabel = 'One less';
     const more = createButton('+', 'item-dialog-step', () => this.setAmount(this.amount + 1));

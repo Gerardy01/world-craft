@@ -47,9 +47,10 @@ import { GameMenu } from '../ui/GameMenu';
 import { FullscreenButton } from '../ui/FullscreenButton';
 import { ItemDialog } from '../ui/ItemDialog';
 import { InventoryPanel } from '../ui/InventoryPanel';
-import { hideLoadingScreen } from '../ui/loadingScreen';
+import { LOADING_STEPS, setLoadingProgress } from '../ui/loadingScreen';
 import { Toast } from '../ui/Toast';
 import { TouchControls } from '../ui/TouchControls';
+import { hideLoadingWhenWarm } from '../ui/warmUp';
 import { addBonuses, getItemName } from '../items/items';
 import type { PlayerStats } from '../items/stats';
 import { isSolidFor, mayHit, mayPlace } from '../world/access';
@@ -165,6 +166,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   preload(): void {
+    const { downloaded, loaded } = LOADING_STEPS;
+    // How much of the images and sounds is there, from 0 to 1.
+    this.load.on(Phaser.Loader.Events.PROGRESS, (done: number) => {
+      setLoadingProgress(downloaded + done * (loaded - downloaded));
+    });
     loadBackground(this);
     loadBlockImages(this);
     loadHitSmoke(this);
@@ -257,7 +263,6 @@ export class GameScene extends Phaser.Scene {
       this.inventoryPanel.update(stacks);
       this.character.setEquipped(this.inventory.equipped);
       this.itemDialog?.update();
-      this.addItemDialog?.update();
     });
     this.modMenu = new ModMenu(this.powers, {
       setPower: async (key, active) => {
@@ -324,7 +329,7 @@ export class GameScene extends Phaser.Scene {
     this.showSnapshot(this.snapshot);
     this.connection.listen(this.createEvents());
     void this.friends.refresh();
-    hideLoadingScreen(this.game, () => {
+    hideLoadingWhenWarm(this.game, () => {
       this.sounds.playEntrance();
       this.interactAt = this.time.now + ARRIVE_TIME;
     });
@@ -453,7 +458,6 @@ export class GameScene extends Phaser.Scene {
     this.addItemDialog?.close();
     this.addItemDialog = new AddItemDialog({
       createIcon: (itemId) => createItemIcon(this, itemId),
-      getCount: (itemId) => this.inventory.count(itemId),
       onAdd: (itemId) => {
         if (this.online) this.connection.addItem(itemId);
       },
@@ -694,6 +698,7 @@ export class GameScene extends Phaser.Scene {
       'Trash',
       (count) => {
         this.connection.trash(itemId, count);
+        this.sounds.play('trash');
         return undefined;
       },
       warning,

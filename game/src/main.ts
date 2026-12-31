@@ -2,6 +2,7 @@ import { ApiClient, ApiError, SignedOutError, type Account } from './api/ApiClie
 import './audioContext';
 import { Chat } from './chat/Chat';
 import { type EndReason, WorldConnection } from './net/WorldConnection';
+import { hideLoading, LOADING_STEPS, setLoadingProgress, showLoading, showLoadingProblem } from './ui/loadingScreen';
 import { showHome } from './ui/screens/homeScreen';
 import { showLogin } from './ui/screens/loginScreen';
 import { Screen } from './ui/screens/Screen';
@@ -19,8 +20,6 @@ const END_NOTICES: Record<Exclude<EndReason, 'signedOut' | 'passwordChanged'>, s
 
 const api = new ApiClient();
 const chat = new Chat();
-// Shows from the start (see index.html), and while a world is being opened.
-const loading = document.getElementById('loading')!;
 
 /**
  * The way through the menus: log in, pick a name if there is none, then home and worlds.
@@ -38,7 +37,7 @@ async function run(): Promise<never> {
   // Also drops a name that no world can have.
   setWorldInUrl(wanted);
   for (;;) {
-    loading.hidden = true;
+    hideLoading();
     if (!account) {
       chat.hide();
       account = await showLogin(api, notice);
@@ -61,7 +60,7 @@ async function run(): Promise<never> {
     if (wanted) {
       worldName = wanted;
       wanted = '';
-      loading.hidden = false;
+      showLoading();
       try {
         visit = await WorldConnection.open(api, worldName);
       } catch (error) {
@@ -92,9 +91,12 @@ async function run(): Promise<never> {
       visit = result;
     }
 
-    loading.hidden = false;
+    showLoading();
+    setLoadingProgress(LOADING_STEPS.connected);
     setWorldInUrl(worldName);
-    const reason = await (await game).playWorld(api, visit.connection, visit.snapshot, chat);
+    const { playWorld } = await game;
+    setLoadingProgress(LOADING_STEPS.downloaded);
+    const reason = await playWorld(api, visit.connection, visit.snapshot, chat);
     if (typeof reason === 'object') {
       wanted = reason.goTo;
     } else if (reason === 'signedOut' || reason === 'passwordChanged') {
@@ -116,7 +118,7 @@ async function restoreSession(): Promise<Account | undefined> {
   } catch (error) {
     console.warn('Could not restore the session', error);
   }
-  loading.hidden = true;
+  hideLoading();
   return new Promise((resolve) => {
     const screen = new Screen("Can't reach the server");
     screen.addSubmit('Try again', async () => {
@@ -129,6 +131,5 @@ async function restoreSession(): Promise<Account | undefined> {
 
 run().catch((error: unknown) => {
   console.error(error);
-  loading.hidden = false;
-  loading.textContent = 'Something went wrong. Please reload the page.';
+  showLoadingProblem('Something went wrong. Please reload the page.');
 });

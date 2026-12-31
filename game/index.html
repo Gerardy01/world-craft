@@ -17,11 +17,31 @@
         background: linear-gradient(#74b9e6, #bfe3f2); color: #fff; font: bold 24px system-ui, sans-serif;
       }
       #loading[hidden] { display: none; }
+      #loading-content { display: grid; justify-items: center; gap: 14px; padding: 0 24px; text-align: center; }
+      #loading-bar {
+        width: min(260px, 70vw); height: 14px; overflow: hidden; border-radius: 9px;
+        border: 2px solid #282c3c; background: rgb(40 44 60 / 0.45);
+      }
+      /* Moved instead of resized, so that it keeps sliding while the game is busy. */
+      #loading-fill {
+        height: 100%; transform: translateX(-100%); transition: transform 0.3s ease-out;
+        /* The stripes move to show that it didn't get stuck. */
+        background: repeating-linear-gradient(-45deg, #ffd23f 0 10px, #ffdf73 10px 20px) 0 0 / 28.3px 100%;
+        animation: loading-stripes 0.8s linear infinite;
+      }
+      @keyframes loading-stripes { to { background-position-x: 28.3px; } }
     </style>
   </head>
   <body>
     <div id="game"></div>
-    <div id="loading">Loading…</div>
+    <div id="loading">
+      <div id="loading-content">
+        Loading…
+        <div id="loading-bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="loading-fill"></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

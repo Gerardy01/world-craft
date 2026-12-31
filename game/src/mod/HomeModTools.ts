@@ -1,6 +1,6 @@
 import type { ApiClient } from '../api/ApiClient';
 import { loadItemIcon } from '../itemIcon';
-import type { ItemStack, ModTools } from '../net/protocol';
+import type { ModTools } from '../net/protocol';
 import { AddItemDialog } from './AddItemDialog';
 import { ChangeNameDialog } from './ChangeNameDialog';
 import { ModMenu } from './ModMenu';
@@ -11,15 +11,11 @@ export class HomeModTools {
   private readonly api: ApiClient;
   private readonly menu: ModMenu;
   private readonly powers: ModPowers;
-  private inventory: ItemStack[];
   private addItemDialog?: AddItemDialog;
   private changeNameDialog?: ChangeNameDialog;
-  /** Goes up with every item asked for: an answer to an earlier one may be older. */
-  private asked = 0;
 
-  constructor(api: ApiClient, { powers, inventory }: ModTools) {
+  constructor(api: ApiClient, { powers }: ModTools) {
     this.api = api;
-    this.inventory = inventory;
     this.powers = new ModPowers(() => this.menu.update());
     this.menu = new ModMenu(this.powers, {
       setPower: async (key, active) => this.powers.reset(await api.setPower(key, active)),
@@ -44,13 +40,8 @@ export class HomeModTools {
   private openAddItem(): void {
     this.addItemDialog = new AddItemDialog({
       createIcon: loadItemIcon,
-      getCount: (itemId) => this.inventory.find((stack) => stack.itemId === itemId)?.count ?? 0,
       onAdd: async (itemId) => {
-        const number = ++this.asked;
-        const inventory = await this.api.addItem(itemId);
-        if (number !== this.asked) return;
-        this.inventory = inventory;
-        this.addItemDialog?.update();
+        await this.api.addItem(itemId);
       },
     });
   }
