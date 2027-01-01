@@ -1,5 +1,10 @@
+/* On the body because the buttons above these make room for them. */
+body {
+  --touch-size: clamp(60px, 18vmin, 96px);
+}
+
 .touch-controls {
-  --size: clamp(60px, 18vmin, 96px);
+  --size: var(--touch-size);
 }
 
 .touch-group {
@@ -9,6 +14,21 @@
   display: flex;
   align-items: flex-end;
   gap: 16px;
+  /* The empty part above the hit button may be over other buttons. */
+  pointer-events: none;
+}
+
+.touch-button {
+  position: relative;
+  pointer-events: auto;
+}
+
+/* A finger in between two buttons shouldn't reach the world. */
+.touch-button::after {
+  content: '';
+  position: absolute;
+  /* Half of the gap, from inside the border */
+  inset: -10px;
 }
 
 .touch-up-down {

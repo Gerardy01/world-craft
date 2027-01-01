@@ -1,11 +1,8 @@
-/* Next to the chat button. */
 .mod-button {
-  --size: 44px;
-  position: fixed;
-  top: var(--hud-top);
-  left: calc(180px + env(safe-area-inset-left));
+  /* Below the other buttons, whenever those are added */
+  order: 1;
   color: #fff;
-  font: bold 13px system-ui, sans-serif;
+  font: bold calc(var(--size) * 0.3) system-ui, sans-serif;
 }
 
 .mod-button[hidden],
@@ -15,6 +12,9 @@
 
 /* No other buttons there, and nothing behind it that has to stay visible */
 .mod-button.at-home {
+  --size: 44px;
+  position: fixed;
+  top: var(--hud-top);
   left: calc(12px + env(safe-area-inset-left));
   opacity: 0.85;
 }

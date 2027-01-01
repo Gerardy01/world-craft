@@ -5,7 +5,8 @@
   left: 50%;
   box-sizing: border-box;
   width: max-content;
-  max-width: calc(100vw - 32px);
+  /* Between the buttons on both sides */
+  max-width: calc(100vw - 136px);
   padding: 8px 14px;
   transform: translateX(-50%);
   border-radius: 8px;

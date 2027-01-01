@@ -1,9 +1,5 @@
-/* Next to the menu button. */
 .friends-control {
-  --size: 44px;
-  position: fixed;
-  top: var(--hud-top);
-  left: calc(68px + env(safe-area-inset-left));
+  position: relative;
 }
 
 .friends-control .hud-button {

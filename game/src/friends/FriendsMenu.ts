@@ -9,7 +9,7 @@ const ICON =
 /** The highest number shown on the button. */
 const MAX_SHOWN = 99;
 
-/** Button beside the menu button, with the number of friend requests, that opens a list of those and of all friends. */
+/** Button with the number of friend requests, that opens a list of those and of all friends. */
 export class FriendsMenu {
   private readonly friends: Friends;
   private readonly ownWorld: string;

@@ -1,14 +1,16 @@
 .fullscreen-control {
-  --size: 44px;
-  position: fixed;
-  top: var(--hud-top);
-  right: calc(12px + env(safe-area-inset-right));
+  position: relative;
+}
+
+.fullscreen-control .hud-button {
+  display: block;
 }
 
 .fullscreen-hint {
   position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
+  /* Beside the other buttons and below the chat */
+  top: calc(100% + 14px);
+  right: calc(100% + 10px);
   width: 230px;
   padding: 10px 12px;
   border-radius: 8px;

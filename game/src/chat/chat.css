@@ -19,14 +19,6 @@ body.typing-chat {
   --chat-field: 36px;
 }
 
-/* Next to the friends button. */
-.chat-button {
-  --size: 44px;
-  position: fixed;
-  top: var(--hud-top);
-  left: calc(124px + env(safe-area-inset-left));
-}
-
 .chat {
   position: fixed;
   top: 0;
@@ -66,15 +58,10 @@ body.typing-chat .chat.put-away {
 }
 
 /* Between the round buttons, where there is room for that */
-@media (min-width: 660px) {
+@media (min-width: 560px) {
   body.with-chat {
-    --corner-buttons: 176px;
+    --corner-buttons: 64px;
     --hud-top: calc(12px + env(safe-area-inset-top));
-  }
-
-  /* One more */
-  body.with-chat:has(.mod-button:not([hidden])) {
-    --corner-buttons: 232px;
   }
 
   .chat {

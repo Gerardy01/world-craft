@@ -46,6 +46,7 @@ import { ConnectionNotice } from '../ui/ConnectionNotice';
 import { GameMenu } from '../ui/GameMenu';
 import { FullscreenButton } from '../ui/FullscreenButton';
 import { ItemDialog } from '../ui/ItemDialog';
+import { createHudColumn } from '../ui/hudColumn';
 import { InventoryPanel } from '../ui/InventoryPanel';
 import { LOADING_STEPS, setLoadingProgress } from '../ui/loadingScreen';
 import { Toast } from '../ui/Toast';
@@ -264,31 +265,41 @@ export class GameScene extends Phaser.Scene {
       this.character.setEquipped(this.inventory.equipped);
       this.itemDialog?.update();
     });
-    this.modMenu = new ModMenu(this.powers, {
-      setPower: async (key, active) => {
-        // Out of the ground while that can still be any distance away
-        if (key === 'moveAnywhere' && !active) this.leaveClosedBlock();
-        // Until here with the powers they had
-        this.sendMove();
-        await this.connection.setPower(key, active);
-        this.powers.set(key, active);
+    const hudColumn = createHudColumn();
+    this.modMenu = new ModMenu(
+      this.powers,
+      {
+        setPower: async (key, active) => {
+          // Out of the ground while that can still be any distance away
+          if (key === 'moveAnywhere' && !active) this.leaveClosedBlock();
+          // Until here with the powers they had
+          this.sendMove();
+          await this.connection.setPower(key, active);
+          this.powers.set(key, active);
+        },
+        open: {
+          addItem: () => this.openAddItem(),
+          changeName: () => this.openChangeName(),
+          clearWorld: () => this.openClearWorld(),
+        },
       },
-      open: {
-        addItem: () => this.openAddItem(),
-        changeName: () => this.openChangeName(),
-        clearWorld: () => this.openClearWorld(),
-      },
-    });
+      hudColumn,
+    );
     this.connectionNotice = new ConnectionNotice();
     this.toast = new Toast();
-    const fullscreenButton = new FullscreenButton();
+    const fullscreenButton = new FullscreenButton(hudColumn);
     const menu = new GameMenu(this.snapshot.world.name, {
       onRespawn: () => {
         if (this.online && !this.respawning) this.die();
       },
       onExit: () => this.onLeave(),
     });
-    const friendsMenu = new FriendsMenu(this.friends, this.snapshot.world.name, (world) => this.onLeave(world));
+    const friendsMenu = new FriendsMenu(
+      this.friends,
+      this.snapshot.world.name,
+      (world) => this.onLeave(world),
+      hudColumn,
+    );
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       friendsMenu.destroy();
       this.modMenu.destroy();
@@ -302,6 +313,7 @@ export class GameScene extends Phaser.Scene {
       this.inventoryPanel.destroy();
       this.itemDialog?.close();
       fullscreenButton.destroy();
+      hudColumn.remove();
       menu.destroy();
       this.connectionNotice.destroy();
       this.toast.destroy();
@@ -324,7 +336,7 @@ export class GameScene extends Phaser.Scene {
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.touch?.destroy());
     }
 
-    this.chat.enterWorld((text) => this.say(text));
+    this.chat.enterWorld((text) => this.say(text), hudColumn);
 
     this.showSnapshot(this.snapshot);
     this.connection.listen(this.createEvents());

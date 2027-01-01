@@ -3,9 +3,9 @@ body {
   --slot-size: 48px;
   --inventory-handle: 38px;
   --inventory-bottom: calc(8px + env(safe-area-inset-bottom));
-  --inventory-height: calc(
-    var(--inventory-handle) + var(--slot-size) + var(--inventory-rise) + var(--inventory-bottom)
-  );
+  /* With one row of items */
+  --inventory-closed: calc(var(--inventory-handle) + var(--slot-size) + var(--inventory-bottom));
+  --inventory-height: calc(var(--inventory-closed) + var(--inventory-rise));
 }
 
 .inventory {

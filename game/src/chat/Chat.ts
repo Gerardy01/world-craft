@@ -23,7 +23,7 @@ export type SendMessage = (text: string) => Promise<boolean>;
 
 /**
  * What was said and who came and went in the worlds the player has been in, at the top of the screen. It slides open like the
- * inventory. The button beside the friends button brings up a field to say things, until the player does something else. There is one for as long as the game runs, and the lines are only kept in here.
+ * inventory. Its button brings up a field to say things, until the player does something else. There is one for as long as the game runs, and the lines are only kept in here.
  */
 export class Chat {
   private readonly root = document.createElement('section');
@@ -79,9 +79,10 @@ export class Chat {
     return !this.form.hidden && this.input.value.trim() !== '';
   }
 
-  /** In a world, with the button to say something. */
-  enterWorld(send: SendMessage): void {
+  /** In a world, with the button to say something in `buttonParent`. */
+  enterWorld(send: SendMessage, buttonParent: HTMLElement): void {
     this.send = send;
+    buttonParent.append(this.button);
     this.show();
   }
 
@@ -133,7 +134,6 @@ export class Chat {
   private show(): void {
     // Over everything that is there by now
     document.body.append(this.root);
-    if (this.send) document.body.append(this.button);
     document.body.classList.add('with-chat');
     this.layout();
     // The latest: it starts at the bottom, see chat.css.

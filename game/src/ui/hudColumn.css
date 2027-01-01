@@ -1,0 +1,35 @@
+/* The round buttons in the top right corner, below each other. */
+.hud-column {
+  --buttons: 3;
+  --gap: 8px;
+  /* As big as there is room for above the hit button, on a phone on its side */
+  --size: clamp(
+    28px,
+    calc(
+      (100dvh - var(--hud-top) - var(--touch-size) - var(--inventory-closed) - 20px) / var(--buttons) - var(--gap)
+    ),
+    44px
+  );
+  position: fixed;
+  top: var(--hud-top);
+  right: calc(12px + env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  /* Between the buttons is still the world. */
+  pointer-events: none;
+}
+
+.hud-column:has(.mod-button:not([hidden])) {
+  --buttons: 4;
+}
+
+@media (max-height: 340px) {
+  .hud-column {
+    --gap: 4px;
+  }
+}
+
+.hud-column > * {
+  pointer-events: auto;
+}
