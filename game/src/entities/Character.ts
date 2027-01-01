@@ -6,6 +6,7 @@ import {
   WORN_CELL,
   WORN_MARGIN,
   WORN_SPRITES,
+  type AuraData,
   type BodyPart,
   type EquipmentData,
   type HeldEquipmentData,
@@ -48,6 +49,13 @@ const FAR_BACK = { x: 3, y: 4 };
 /** Time for one flap of the wings while in the air, and for the extra movement of jumping there, in ms. */
 const FLAP_TIME = 300;
 const BIG_FLAP_TIME = 280;
+/** Time for each frame of an aura, in ms. */
+const AURA_FRAME_TIME = 120;
+/** From the neck up to right above the mouth, where it starts, in pixels. */
+const AURA_HEIGHT = 4;
+/** How far it floats up and down, in pixels, and how much it grows when jumping in the air. */
+const AURA_FLOAT = 1;
+const AURA_GROWTH = 0.18;
 /** Instead of the normal head while hurt or dying. */
 const HURT_HEAD_FRAME = 6;
 /** Only the eyes and mouth of those two heads. */
@@ -112,8 +120,13 @@ export function loadCharacter(scene: Phaser.Scene): void {
   scene.load.spritesheet(BODY, BODY, { frameWidth: BODY_CELL, frameHeight: BODY_CELL });
   const cell = { frameWidth: WORN_CELL.width, frameHeight: WORN_CELL.height };
   for (const item of ALL_EQUIPMENT) {
-    if (isWorn(item)) scene.load.spritesheet(item.image, item.image, cell);
-    else scene.load.image(item.image, item.image);
+    if (!isWorn(item)) {
+      scene.load.image(item.image, item.image);
+      continue;
+    }
+    scene.load.spritesheet(item.image, item.image, cell);
+    const { aura } = item;
+    if (aura) scene.load.spritesheet(aura.image, aura.image, { frameWidth: aura.width, frameHeight: aura.height });
   }
 }
 
@@ -150,6 +163,8 @@ export class Character extends Phaser.GameObjects.Container {
   private readonly backWear: Phaser.GameObjects.Container;
   /** The wing on the far side, behind that. */
   private readonly farBackWear: Phaser.GameObjects.Container;
+  /** In front of everything, if the player has one. */
+  private aura?: { data: AuraData; picture: Phaser.GameObjects.Image };
   /** Whether what is on the back hangs, instead of flapping. */
   private backHangs = false;
   /** Time left of the strong flap, in ms. */
@@ -253,6 +268,7 @@ export class Character extends Phaser.GameObjects.Container {
     for (const picture of this.worn) picture.destroy();
     this.worn = [];
     this.backHangs = !!items.find(({ slot }) => slot === 'back')?.hangs;
+    this.showAura(items.find(({ aura }) => aura)?.aura);
     const hairline = items.find(({ slot }) => slot === 'hat')?.hidesHairAbove;
     for (const layer of WORN_LAYERS) {
       const item = items.find(({ slot }) => slot === layer);
@@ -276,6 +292,16 @@ export class Character extends Phaser.GameObjects.Container {
     }
   }
 
+  private showAura(data?: AuraData): void {
+    this.aura = undefined;
+    if (!data) return;
+    const picture = this.scene.add.image(0, 0, data.image, 0);
+    picture.setOrigin(data.root.x / data.width, data.root.y / data.height);
+    this.figure.add(picture);
+    this.worn.push(picture);
+    this.aura = { data, picture };
+  }
+
   /** What a worn sprite moves along with. */
   private getHolder(slot: WornEquipmentData['slot'], sprite: WornSprite): Phaser.GameObjects.Container {
     if (sprite === 'behind') return this.hairBehind;
@@ -288,6 +314,11 @@ export class Character extends Phaser.GameObjects.Container {
   swing(): void {
     // Not starting over all the time when it is asked for faster than this.
     if (this.strike === undefined || this.strike > 0.5) this.strike = 0;
+  }
+
+  /** How much higher than normal the name has to be, in pixels, to be above what the player wears. */
+  get nameRise(): number {
+    return this.aura?.data.raisesName ?? 0;
   }
 
   /** One strong flap of whatever is on the back, for jumping in the air. */
@@ -346,6 +377,7 @@ export class Character extends Phaser.GameObjects.Container {
     this.poseHurt();
     this.poseHairBehind();
     this.poseBack();
+    this.poseAura();
     this.poseDead(facing);
   }
 
@@ -370,6 +402,17 @@ export class Character extends Phaser.GameObjects.Container {
     // Spreads the other way, so it also turns the other way
     const far = new Phaser.Math.Vector2(FAR_BACK.x, FAR_BACK.y).rotate(upper.rotation).add(upper);
     farBackWear.setPosition(far.x, far.y).setRotation(upper.rotation - angle);
+  }
+
+  /** It follows the head but stays upright, slowly floating, and flares up for jumping in the air. */
+  private poseAura(): void {
+    if (!this.aura) return;
+    const { data, picture } = this.aura;
+    picture.setFrame(Math.floor(this.idleTime / AURA_FRAME_TIME) % data.frames, false, false);
+    // Which is where the head is
+    const { x, y } = this.hairBehind;
+    picture.setPosition(x, y - AURA_HEIGHT + Math.sin(this.idleTime / 500) * AURA_FLOAT);
+    picture.setScale(1 + Math.sin((this.bigFlapTime / BIG_FLAP_TIME) * Math.PI) * AURA_GROWTH);
   }
 
   /** How far what hangs from the back is blown away from it: by walking, and more so by falling. */

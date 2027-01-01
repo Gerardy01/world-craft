@@ -230,7 +230,7 @@ export class GameScene extends Phaser.Scene {
     // Only after this has physics moved the player for this frame, so nothing trails behind.
     const followPlayer = (_time: number, delta: number) => {
       this.moveCharacter(delta);
-      this.nameLabel.follow(this.player);
+      this.nameLabel.follow(this.player, this.character.nameRise);
     };
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, followPlayer);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
@@ -915,11 +915,15 @@ export class GameScene extends Phaser.Scene {
       playerJoined: (player) => {
         this.remotePlayers.add(player);
         this.chat.addNotice(player, 'has joined the world.');
+        this.sounds.play('door');
         this.playerDialog?.updatePowers();
       },
       playerLeft: (id) => {
         const tag = this.remotePlayers.getTag(id);
-        if (tag) this.chat.addNotice(tag, 'has left the world.');
+        if (tag) {
+          this.chat.addNotice(tag, 'has left the world.');
+          this.sounds.play('door');
+        }
         this.remotePlayers.remove(id);
         this.playerDialog?.updatePowers();
       },

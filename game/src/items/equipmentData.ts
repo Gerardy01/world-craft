@@ -31,6 +31,19 @@ export interface HeldEquipmentData extends BaseEquipmentData {
   grip: { x: number; y: number };
 }
 
+/** A see-through figure that rises from the head of a player, drawn for one facing right. */
+export interface AuraData {
+  /** PNG in the `public` folder: a row of frames of this size, in pixels, that keep repeating. */
+  image: string;
+  width: number;
+  height: number;
+  frames: number;
+  /** The pixel of a frame that goes right above the mouth of the player. What is over the face has to fade out. */
+  root: { x: number; y: number };
+  /** How much higher the player's name goes to be above it, in pixels of the world. */
+  raisesName: number;
+}
+
 /** Something to wear. */
 export interface WornEquipmentData extends BaseEquipmentData {
   slot: Exclude<EquipmentSlot, 'hand'>;
@@ -38,6 +51,8 @@ export interface WornEquipmentData extends BaseEquipmentData {
   hidesHairAbove?: number;
   /** For something on the back: it hangs and blows behind the player, instead of flapping like wings. */
   hangs?: boolean;
+  /** Shown in front of everything else, besides the sprites in `image`. */
+  aura?: AuraData;
 }
 
 /** The settings of an item to equip, as written in EQUIPMENT_DATA. */
@@ -268,5 +283,29 @@ export const EQUIPMENT_DATA = {
     slot: 'shoes',
     bonus: {},
     image: 'items/paladin-boots.png',
+  },
+  anubisAura: {
+    id: 1026,
+    name: 'anubis aura',
+    slot: 'back',
+    bonus: { airJumps: 1 },
+    image: 'items/anubis.png',
+    aura: {
+      image: 'items/anubis-aura.png',
+      width: 80,
+      height: 68,
+      frames: 6,
+      root: { x: 39, y: 67 },
+      raisesName: 43,
+    },
+  },
+  anubisMask: {
+    id: 1027,
+    name: 'anubis mask',
+    slot: 'hat',
+    bonus: {},
+    image: 'items/anubis-mask.png',
+    // It covers the whole head
+    hidesHairAbove: 21,
   },
 } satisfies Record<string, EquipmentData>;

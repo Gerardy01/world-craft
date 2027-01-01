@@ -153,7 +153,7 @@ export class RemotePlayers {
         y: from.y + (to.y - from.y) * progress,
       });
       character.setPosition(x, y);
-      label.follow(character);
+      label.follow(character, character.nameRise);
 
       // In pixels per second, from one position to the next
       const time = Math.max(to.time - from.time, 1) / 1000;

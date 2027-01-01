@@ -41,6 +41,7 @@ const SOUNDS = {
   latch: { file: 'sounds/latch.wav', volume: 0.5, variation: 0.05 },
   /** A hammer coming down, for everyone in the world. */
   ban: { file: 'sounds/ban.wav', volume: 0.55 },
+  /** Someone entering or leaving the world, for everyone in it. */
   door: { file: 'sounds/door.wav', volume: 0.6 },
 } satisfies Record<string, SoundData>;
 
