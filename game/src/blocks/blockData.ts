@@ -37,6 +37,7 @@ export const BLOCK_DATA = {
     name: 'rock',
     hitPoints: 7,
     image: 'blocks/rock.png',
+    connects: false,
     color: { base: '#9a9a9f', edge: '#6e6e74' },
   },
   lava: {
@@ -62,6 +63,7 @@ export const BLOCK_DATA = {
     locksWorld: true,
     behaviors: [{ type: 'worldLock' }],
     image: 'blocks/world-lock.png',
+    connects: false,
     color: { base: '#facc3a', edge: '#4a2c0a' },
   },
   /** A door seen from the side, that opens for whoever is in it. */

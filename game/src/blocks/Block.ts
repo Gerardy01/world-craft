@@ -57,6 +57,8 @@ export interface BlockData {
   opening?: BlockOpening;
   /** Instead of `image`: a PNG with a sprite per position, picked by which neighbours the block has. See SPRITE_CELLS. */
   smartTile?: string;
+  /** Whether blocks with a `smartTile` connect to this one when it is next to them. Defaults to true for walls and solid blocks. */
+  connects?: boolean;
   /** Placeholder look for as long as there is no image. */
   color?: { base: string; edge: string };
 }
@@ -79,6 +81,7 @@ export class Block {
   readonly image?: string;
   readonly opening?: BlockOpening;
   readonly smartTile?: string;
+  readonly connects: boolean;
   readonly color?: { base: string; edge: string };
   private readonly behaviors: BlockBehavior[];
 
@@ -96,6 +99,7 @@ export class Block {
     this.image = data.image;
     this.opening = data.opening;
     this.smartTile = data.smartTile;
+    this.connects = data.connects ?? (this.solid || this.layer === 'wall');
     this.color = data.color;
     this.behaviors = (data.behaviors ?? []).map(createBehavior);
   }

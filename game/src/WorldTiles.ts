@@ -112,11 +112,9 @@ export class WorldTiles {
     if (block.opening) return getTileIndex(block, this.frames.get(`${x},${y}`) ?? 0);
     if (!block.smartTile) return getTileIndex(block);
 
-    // Connects to any kind of block, but not to non-solid ones like the main door.
-    // There are no edges along the border of the world either.
+    // There are no edges along the border of the world.
     const shape = getShape(
-      (dx, dy) =>
-        !this.world.inBounds(x + dx, y + dy) || blockAt(x + dx, y + dy)?.solid === block.solid,
+      (dx, dy) => !this.world.inBounds(x + dx, y + dy) || !!blockAt(x + dx, y + dy)?.connects,
     );
     return getTileIndex(block, shape);
   }
