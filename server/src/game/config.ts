@@ -30,6 +30,9 @@ export const PLAYER_BOUNCE_SIDE_SPEED = 260;
 /** Width and height of an item floating in the world, in pixels. */
 export const DROPPED_ITEM_SIZE = 16;
 
+/** How many different items a player can offer in a trade. */
+export const TRADE_SLOTS = 4;
+
 /** Longest message in the chat, in characters. */
 export const CHAT_MAX_LENGTH = 120;
 

@@ -23,6 +23,11 @@ body {
   transition: background-color 0.2s;
 }
 
+/* In front of the window that the items are for */
+.inventory.picking {
+  z-index: 2;
+}
+
 .inventory.put-away {
   background: transparent;
 }

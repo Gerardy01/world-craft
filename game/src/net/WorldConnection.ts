@@ -38,6 +38,10 @@ const FORWARDED = [
   'access',
   'chat',
   'inventory',
+  'tradeAsked',
+  'trade',
+  'tradeEnded',
+  'traded',
   'powers',
   'playerJoined',
   'playerLeft',
@@ -160,6 +164,18 @@ export class WorldConnection {
     this.socket.emit('status', ...args);
   };
 
+  offer: ClientEvents['offer'] = (...args) => {
+    this.socket.emit('offer', ...args);
+  };
+
+  acceptTrade: ClientEvents['acceptTrade'] = (...args) => {
+    this.socket.emit('acceptTrade', ...args);
+  };
+
+  leaveTrade: ClientEvents['leaveTrade'] = (...args) => {
+    this.socket.emit('leaveTrade', ...args);
+  };
+
   addItem: ClientEvents['addItem'] = (...args) => {
     this.socket.emit('addItem', ...args);
   };
@@ -172,6 +188,12 @@ export class WorldConnection {
   /** Brings a player here. Like all below, this throws an ApiError if it can't be done. */
   async pull(playerId: number): Promise<void> {
     if (!(await this.ask((socket) => socket.emitWithAck('pull', playerId)))) throw ApiError.fromCode('WORLD003');
+  }
+
+  /** Asks a player to trade, or agrees to it if they asked. */
+  async trade(playerId: number): Promise<void> {
+    const problem = await this.ask((socket) => socket.emitWithAck('trade', playerId));
+    if (problem) throw ApiError.fromCode(problem);
   }
 
   async kill(playerId: number): Promise<void> {

@@ -26,6 +26,8 @@ const SOUNDS = {
   drop: { file: 'sounds/drop.wav', volume: 0.6, variation: 0.06 },
   /** Only for the player themselves, as nothing shows of it in the world. */
   trash: { file: 'sounds/trash.wav', volume: 0.5, variation: 0.06 },
+  /** Two players traded. */
+  trade: { file: 'sounds/trade.wav', volume: 0.5 },
   jump: { file: 'sounds/jump.wav', volume: 0.25, variation: 0.04 },
   hurt: { file: 'sounds/hurt.wav', volume: 0.4, variation: 0.05 },
   /** The Wilhelm scream, from Wikimedia Commons (File:Wilhelm_Scream.ogg), where it is listed as CC0. */

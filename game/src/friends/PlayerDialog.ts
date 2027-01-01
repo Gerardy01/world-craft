@@ -2,8 +2,9 @@ import { createActionButton, createAnswerButtons, createConfirmButtons, getTimeL
 import { createText, FriendDialog } from './FriendDialog';
 import type { Friends } from './Friends';
 
-/** What the owner of the world and co-admins can do about a player. Those that return a promise throw an ApiError with a message. */
+/** What can be done with a player. All but trading is for the owner of the world and co-admins. Those that return a promise throw an ApiError with a message. */
 export interface PlayerActions {
+  trade(): Promise<void>;
   /** Whether the player is one now. Undefined if nothing here can be done about them, like after they left. */
   isCoAdmin(): boolean | undefined;
   pull(): Promise<void>;
@@ -33,7 +34,8 @@ export class PlayerDialog {
     this.dialog = new FriendDialog(username);
     this.friendPart.className = 'friend-content';
     this.powersPart.className = 'friend-content';
-    this.dialog.show(this.friendPart, this.powersPart);
+    const trade = createActionButton('Trade', 'friend-main', () => actions.trade(), this.dialog.showProblem);
+    this.dialog.show(trade, this.friendPart, this.powersPart);
     friends.onChange(() => this.updateFriend(), this.dialog.signal);
     this.updateFriend();
     this.updatePowers();
@@ -90,7 +92,7 @@ export class PlayerDialog {
     switch (relation.type) {
       case 'none':
         friendPart.replaceChildren(
-          createActionButton('Add friend', 'friend-main', () => friends.request(username), dialog.showProblem),
+          createActionButton('Add friend', '', () => friends.request(username), dialog.showProblem),
         );
         break;
       case 'sent':

@@ -64,30 +64,33 @@ export class DroppedItemSprites {
     this.sprites.clear();
   }
 
-  /** The item, with how many there are if that is more than one. */
   private createSprite({ id, itemId, count, x, y }: DroppedItem): Phaser.GameObjects.Container {
-    const image = this.scene.add
-      .image(0, 0, getItemTexture(this.scene, itemId))
-      .setDisplaySize(DROPPED_ITEM_SIZE, DROPPED_ITEM_SIZE);
-    const sprite = this.scene.add.container(x, y, image);
-    if (count > 1) sprite.add(this.createCount(count));
+    const sprite = createItemSprite(this.scene, itemId, count).setPosition(x, y);
     this.container.add(sprite);
     this.sprites.set(id, sprite);
     return sprite;
   }
+}
 
-  private createCount(count: number): Phaser.GameObjects.Text {
-    return this.scene.add
-      .text(DROPPED_ITEM_SIZE / 2 + 2, DROPPED_ITEM_SIZE / 2 + 3, String(count), {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: 9,
-        fontStyle: 'bold',
-        color: '#ffffff',
-        stroke: '#000000',
-        strokeThickness: 2,
-        // Stays sharp when zoomed in
-        resolution: 4,
-      })
-      .setOrigin(1, 1);
-  }
+/** An item to show in the world, with how many there are if that is more than one. */
+export function createItemSprite(scene: Phaser.Scene, itemId: number, count: number): Phaser.GameObjects.Container {
+  const image = scene.add.image(0, 0, getItemTexture(scene, itemId)).setDisplaySize(DROPPED_ITEM_SIZE, DROPPED_ITEM_SIZE);
+  const sprite = scene.add.container(0, 0, image);
+  if (count > 1) sprite.add(createCount(scene, count));
+  return sprite;
+}
+
+function createCount(scene: Phaser.Scene, count: number): Phaser.GameObjects.Text {
+  return scene.add
+    .text(DROPPED_ITEM_SIZE / 2 + 2, DROPPED_ITEM_SIZE / 2 + 3, String(count), {
+      fontFamily: 'system-ui, sans-serif',
+      fontSize: 9,
+      fontStyle: 'bold',
+      color: '#ffffff',
+      stroke: '#000000',
+      strokeThickness: 2,
+      // Stays sharp when zoomed in
+      resolution: 4,
+    })
+    .setOrigin(1, 1);
 }

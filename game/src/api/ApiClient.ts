@@ -80,6 +80,9 @@ const MESSAGES: Record<string, string> = {
   WORLD002: 'You are banned from this world for now.',
   WORLD003: 'This player is no longer here.',
   WORLD004: 'This block is no longer here.',
+  TRADE001: 'This player is trading already. Try again in a moment.',
+  TRADE002: "You can't trade while you are invisible.",
+  TRADE003: 'That was too fast. Wait a moment before asking again.',
   MOD001: 'You may not do that. Please try again.',
   429: 'Too many tries. Please wait a few minutes.',
 };

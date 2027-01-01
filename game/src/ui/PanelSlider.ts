@@ -73,6 +73,11 @@ export class PanelSlider {
     this.setLevel(this.currentLevel === Level.Small ? Level.Open : Level.Small);
   }
 
+  /** Brings back a panel that was put away. */
+  show(): void {
+    if (this.currentLevel === Level.Hidden) this.setLevel(Level.Small);
+  }
+
   destroy(): void {
     const { parent, name } = this.options;
     this.listeners.abort();

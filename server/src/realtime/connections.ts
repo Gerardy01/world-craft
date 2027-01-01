@@ -129,6 +129,18 @@ function handlePlayer(
     if (status === 'typing' || status === 'away' || status === null) visit?.room.setStatus(visit.player, status);
   });
 
+  socket.on('trade', (playerId, done) => {
+    if (visit && typeof done === 'function') done(visit.room.trade(visit.player, playerId));
+  });
+
+  socket.on('offer', (itemId, count) => {
+    if (Number.isInteger(itemId) && (count === 0 || isCount(count))) visit?.room.trades.offer(visit.player, itemId, count);
+  });
+
+  socket.on('acceptTrade', (version) => visit?.room.trades.accept(visit.player, version));
+
+  socket.on('leaveTrade', (tradeId) => visit?.room.trades.leave(visit.player, tradeId));
+
   socket.on('addItem', (itemId) => visit?.room.addItem(visit.player, itemId));
 
   socket.on('setPower', (key, active, done) => {

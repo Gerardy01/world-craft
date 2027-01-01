@@ -62,6 +62,10 @@ export class InventoryPanel {
   private tool: Tool = 'Hit';
   /** Item to equip that was tapped once: the next tap on it puts it on or away. */
   private tappedOnce?: number;
+  /** While items are being picked for something else: what to do with one. */
+  private onPick?: (itemId: number) => void;
+  /** Those that were picked. */
+  private picked: readonly number[] = [];
   /** Boxes without an item, filling up the rows. */
   private readonly emptySlots: HTMLElement[] = [];
 
@@ -146,6 +150,28 @@ export class InventoryPanel {
     }
   }
 
+  /** From now on, tapping an item only passes it to `onPick`. The panel is in front of what else is on the screen. */
+  startPicking(onPick: (itemId: number) => void): void {
+    this.onPick = onPick;
+    this.root.classList.add('picking');
+    this.slider.show();
+    this.highlight();
+  }
+
+  /** Marks these items instead of the selected one, while picking. */
+  showPicked(itemIds: readonly number[]): void {
+    this.picked = itemIds;
+    this.highlight();
+  }
+
+  /** Back to what tapping does normally. */
+  stopPicking(): void {
+    this.onPick = undefined;
+    this.picked = [];
+    this.root.classList.remove('picking');
+    this.highlight();
+  }
+
   destroy(): void {
     this.listeners.abort();
     this.slider.destroy();
@@ -216,6 +242,12 @@ export class InventoryPanel {
   }
 
   private press(itemId: number | undefined): void {
+    if (this.onPick) {
+      if (itemId === undefined) return;
+      this.showName(itemId);
+      this.onPick(itemId);
+      return;
+    }
     if (itemId === undefined && this.selected === undefined) {
       this.setTool(this.tool === 'Hit' ? 'Wrench' : 'Hit');
       this.actions.onSelect();
@@ -264,11 +296,12 @@ export class InventoryPanel {
   }
 
   private highlight(): void {
+    const picking = this.onPick !== undefined;
     // Put away, only the handle is left.
-    const noActions = this.selected === undefined || this.level === Level.Hidden;
+    const noActions = picking || this.selected === undefined || this.level === Level.Hidden;
     this.dropButton.hidden = this.trashButton.hidden = noActions;
     for (const { itemId, button } of this.slots) {
-      button.classList.toggle('selected', itemId === this.selected);
+      button.classList.toggle('selected', picking ? this.picked.includes(itemId ?? 0) : itemId === this.selected);
     }
   }
 

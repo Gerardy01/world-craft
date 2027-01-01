@@ -6,7 +6,7 @@ import type { Block } from '../blocks/Block';
 import { ALL_BLOCKS, getBlock } from '../blocks/blocks';
 import { CameraZoom } from '../CameraZoom';
 import type { Chat } from '../chat/Chat';
-import type { PlayerStatus, PlayerTag, TileState, WorldAccess, WorldSnapshot } from '../net/protocol';
+import type { PlayerStatus, PlayerTag, TileState, TradeItem, WorldAccess, WorldSnapshot } from '../net/protocol';
 import { standingIn } from '../world/playerBox';
 import {
   PLAYER_DIE_TIME,
@@ -42,6 +42,8 @@ import { RemotePlayers } from '../RemotePlayers';
 import { loadSounds, Sounds } from '../Sounds';
 import { createItemIcon, createTileset, loadBlockImages } from '../textures';
 import { TileInput, type Tile } from '../TileInput';
+import { TradedItemSprites } from '../TradedItemSprites';
+import { Trading } from '../trade/Trading';
 import { ConnectionNotice } from '../ui/ConnectionNotice';
 import { GameMenu } from '../ui/GameMenu';
 import { FullscreenButton } from '../ui/FullscreenButton';
@@ -128,6 +130,8 @@ export class GameScene extends Phaser.Scene {
   private clearWorldDialog?: ClearWorldDialog;
   /** About another player, or already closed. */
   private playerDialog?: PlayerDialog;
+  private trading!: Trading;
+  private tradedSprites!: TradedItemSprites;
   private blockWrenches!: BlockWrenches;
   private openingBlocks!: OpeningBlocks;
   /** About a block, or already closed. */
@@ -194,6 +198,7 @@ export class GameScene extends Phaser.Scene {
     this.remotePlayers = new RemotePlayers(this, (id) => {
       this.playerDialog?.close();
       this.playerDialog = new PlayerDialog(this.friends, this.remotePlayers.getName(id) ?? '', {
+        trade: () => this.connection.trade(id),
         isCoAdmin: () => {
           const { owner, role } = this.access;
           const tag = this.remotePlayers.getTag(id);
@@ -220,6 +225,7 @@ export class GameScene extends Phaser.Scene {
     this.player = new Player(this, this.snapshot.you);
     this.character = new Character(this, this.player.x, this.player.y);
     this.hitWind = new HitWind(this);
+    this.tradedSprites = new TradedItemSprites(this);
     this.nameLabel = new NameLabel(this, this.snapshot.you, this.player);
     // Only after this has physics moved the player for this frame, so nothing trails behind.
     const followPlayer = (_time: number, delta: number) => {
@@ -260,10 +266,23 @@ export class GameScene extends Phaser.Scene {
         onTrash: (itemId) => this.askTrash(itemId),
       },
     );
+    this.trading = new Trading(this.connection, {
+      picker: this.inventoryPanel,
+      getCount: (itemId) => this.inventory.count(itemId),
+      getName: (id) => this.remotePlayers.getName(id) ?? '',
+      createIcon: (itemId) => createItemIcon(this, itemId),
+      tell: (message) => this.toast.show(message),
+      onOpen: () => {
+        this.tileInput.cancel();
+        this.itemDialog?.close();
+        this.playerDialog?.close();
+      },
+    });
     this.inventory = new Inventory((stacks) => {
       this.inventoryPanel.update(stacks);
       this.character.setEquipped(this.inventory.equipped);
       this.itemDialog?.update();
+      this.trading.updateItems();
     });
     const hudColumn = createHudColumn();
     this.modMenu = new ModMenu(
@@ -308,6 +327,7 @@ export class GameScene extends Phaser.Scene {
       this.clearWorldDialog?.close();
       this.playerDialog?.close();
       this.blockDialog?.close();
+      this.trading.close();
       this.zoom.destroy();
       this.tileInput.destroy();
       this.inventoryPanel.destroy();
@@ -407,6 +427,8 @@ export class GameScene extends Phaser.Scene {
     this.zoom.setLimited(!this.powers.has('zoomOut'));
     this.modMenu.update();
     if (!this.powers.has('addItem')) this.addItemDialog?.close();
+    // The server ended it: nobody can trade with someone they can't see.
+    if (this.powers.has('invisible')) this.trading.close();
     // Also tells that they joined, on entering
     this.announcePresence();
   }
@@ -882,6 +904,13 @@ export class GameScene extends Phaser.Scene {
         } else this.remotePlayers.say(id, text);
       },
       inventory: (stacks) => this.inventory.update(stacks),
+      tradeAsked: (tradeId, id) => {
+        this.trading.ask(tradeId, id);
+        this.sounds.play('pickup');
+      },
+      trade: (state) => this.trading.show(state),
+      tradeEnded: (reason) => this.trading.end(reason),
+      traded: (players, given) => this.showTraded(players, given),
       powers: (powers) => this.powers.reset(powers),
       playerJoined: (player) => {
         this.remotePlayers.add(player);
@@ -967,6 +996,18 @@ export class GameScene extends Phaser.Scene {
     };
   }
 
+  /** What two players gave each other, flying from one to the other. */
+  private showTraded(players: [number, number], given: [TradeItem[], TradeItem[]]): void {
+    const own = players.indexOf(this.playerId);
+    if (own >= 0) this.trading.finish(players[1 - own]);
+    const [a, b] = players.map((id) => (id === this.playerId ? this.player : this.remotePlayers.getSprite(id)));
+    if (!a || !b) return;
+    this.tradedSprites.fly(given[0], a, b);
+    this.tradedSprites.fly(given[1], b, a);
+    if (own >= 0) this.sounds.play('trade');
+    else this.sounds.playFromOther('trade', a.x, a.y);
+  }
+
   /** Makes everything as it is on the server, except where the player is. */
   private showSnapshot({ world, damaged, you, players, inventory, access, powers }: WorldSnapshot): void {
     world.blocks.forEach((blockId, index) => {
@@ -987,6 +1028,7 @@ export class GameScene extends Phaser.Scene {
     // The server knows of none yet.
     this.showOwnStatus(null);
     // Their numbers may be of others now.
+    this.trading.close();
     this.playerDialog?.close();
     this.remotePlayers.clear();
     for (const player of players) this.remotePlayers.add(player);
@@ -1022,6 +1064,7 @@ export class GameScene extends Phaser.Scene {
     this.connectionNotice.show(!online);
     this.announcePresence();
     this.itemDialog?.close();
+    this.trading.close();
     this.tileInput.cancel();
     this.blockOverlay.hideReach();
     if (online) this.physics.resume();

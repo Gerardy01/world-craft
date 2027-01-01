@@ -164,6 +164,41 @@ export interface WorldMembers {
   banned: BannedPlayer[];
 }
 
+/** Items a player offers in a trade. */
+export interface TradeItem {
+  itemId: number;
+  count: number;
+}
+
+export interface TradeSide {
+  items: TradeItem[];
+  /** Whether they agreed to `TradeState.stage` as it is now. */
+  accepted: boolean;
+}
+
+/** A trade between two players, as one of them sees it. */
+export interface TradeState {
+  id: number;
+  /** The other player. */
+  partnerId: number;
+  /** Whether that player answered yet. */
+  partnerJoined: boolean;
+  /** Once both accept what is offered, that can't change any more and both have to confirm it. */
+  stage: 'offering' | 'confirming';
+  /** Goes up with everything that makes earlier accepting no longer count. */
+  version: number;
+  mine: TradeSide;
+  theirs: TradeSide;
+  /** Why it could not go on: one of them can't carry this many of an item. */
+  full: { itemId: number; mine: boolean } | null;
+}
+
+/**
+ * Why a trade ended without anything changing hands. With 'changed', someone no longer had what they offered;
+ * with 'tooLate', only one of them confirmed.
+ */
+export type TradeEndReason = 'cancelled' | 'declined' | 'noAnswer' | 'left' | 'changed' | 'tooLate';
+
 /** What the game can ask of the server. It answers through `done`, also if it refuses. */
 export interface ClientEvents {
   join(worldName: string, done: (result: JoinResult) => void): void;
@@ -183,6 +218,14 @@ export interface ClientEvents {
   chat(text: string, done: (ok: boolean) => void): void;
   /** What the player is busy with now, for the others to see. */
   status(status: PlayerStatus): void;
+  /** Asks a player to trade, or agrees to if they asked. The answer is a code of what is wrong, or null. */
+  trade(playerId: number, done: (problem: string | null) => void): void;
+  /** Offers this many of an item in the trade, instead of any before. With 0 it is taken back. The answer is a `trade`. */
+  offer(itemId: number, count: number): void;
+  /** Accepts or confirms the trade. Does nothing if `version` is no longer that of the trade. */
+  acceptTrade(version: number): void;
+  /** Stops a trade, or declines it. */
+  leaveTrade(tradeId: number): void;
   /** Gives one of MOD_ITEMS. This and the next one are only for those with the permission. The answer is an `inventory`. */
   addItem(itemId: number): void;
   /** Switches a power on or off. The answer is whether that was possible. */
@@ -231,6 +274,14 @@ export interface ServerEvents {
   chat(playerId: number, text: string): void;
   /** The player's own items. */
   inventory(stacks: ItemStack[]): void;
+  /** Another player wants to trade. Ends with a `trade` after agreeing, or with `tradeEnded`. */
+  tradeAsked(tradeId: number, playerId: number): void;
+  /** The player's trade as it is now. */
+  trade(state: TradeState): void;
+  /** Not for who ended it. */
+  tradeEnded(reason: TradeEndReason): void;
+  /** Two players, who may include this one, traded. With what each of them gave. */
+  traded(players: [number, number], given: [TradeItem[], TradeItem[]]): void;
   /** All of the player's powers, after one changed other than by `setPower`. */
   powers(powers: Power[]): void;
   playerJoined(player: PlayerInfo): void;

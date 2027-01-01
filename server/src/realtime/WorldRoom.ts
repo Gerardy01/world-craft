@@ -21,6 +21,7 @@ import { getDropTile } from '@/game/world/dropTile';
 import { getPlayerBox, standingIn } from '@/game/world/playerBox';
 import { getReach, isInArea, overlapsTile } from '@/game/world/reach';
 import { World } from '@/game/world/World';
+import { type TradeParty, Trades } from '@/realtime/Trades';
 import { MovementLimit, TokenBucket } from '@/realtime/limits';
 import { type Ban, getAccess, getActiveBans, type Member, NO_OWNER, type WorldOwnership } from '@/realtime/WorldOwnership';
 import type { PlayerInventory } from '@/realtime/PlayerInventory';
@@ -54,12 +55,16 @@ export interface RoomPlayer extends PlayerPosition {
   messages: TokenBucket;
   status: PlayerStatus;
   statuses: TokenBucket;
+  /** For asking others to trade */
+  tradeRequests: TokenBucket;
 }
 
 /** A world with players in it. Decides what happens there, and tells everyone. */
 export class WorldRoom {
   /** Whether there are changes to save */
   dirty = false;
+  /** Those going on here */
+  readonly trades = new Trades((a, b) => this.exchange(a, b));
 
   private world: World;
   private items: DroppedItems;
@@ -127,6 +132,7 @@ export class WorldRoom {
       messages: new TokenBucket(1, 5),
       status: null,
       statuses: new TokenBucket(5, 20),
+      tradeRequests: new TokenBucket(0.2, 4),
     };
     this.broadcastAbout(player, (other) => other.emit('playerJoined', this.toInfo(player)));
     this.players.set(player.id, player);
@@ -150,6 +156,7 @@ export class WorldRoom {
 
   /** `mayResume` is for a player who didn't choose to leave */
   leave(player: RoomPlayer, mayResume: boolean): void {
+    this.trades.stop(player, 'left');
     this.players.delete(player.id);
     this.moved.delete(player);
     for (const [accountId, { at }] of this.lastSeen) {
@@ -240,6 +247,14 @@ export class WorldRoom {
     player.socket.emit('inventory', player.inventory.stacks);
   }
 
+  /** Returns a code of what is wrong, or null */
+  trade(player: RoomPlayer, playerId: number): string | null {
+    // Trading would give them away
+    if (isHidden(player)) return 'TRADE002';
+    const other = this.findOther(player, playerId);
+    return other ? this.trades.start(player, other) : 'WORLD003';
+  }
+
   /** Health is up to the game for now, so this only tells the others */
   hurt(player: RoomPlayer, died: boolean): void {
     if (player.changes.take()) this.broadcastAbout(player, (other) => other.emit('playerHurt', player.id, died));
@@ -261,6 +276,7 @@ export class WorldRoom {
       this.broadcastAbout(player, (other) => other.emit('playerJoined', this.toInfo(player)));
       this.pickUpItems(player);
     } else {
+      this.trades.stop(player, 'left');
       this.broadcast((other) => other.emit('playerLeft', player.id), player);
     }
     return true;
@@ -533,6 +549,18 @@ export class WorldRoom {
     const added = player.inventory.add(itemId, count);
     player.socket.emit('inventory', player.inventory.stacks);
     return added;
+  }
+
+  /** Gives two players what the other offers. Both have to have that, and room for it. */
+  private exchange(a: TradeParty, b: TradeParty): void {
+    for (const { player, items } of [a, b]) {
+      for (const { itemId, count } of items) this.takeAway(player, itemId, count);
+    }
+    for (const [{ player }, { items }] of [[a, b], [b, a]] as const) {
+      for (const { itemId, count } of items) player.inventory.add(itemId, count);
+      player.socket.emit('inventory', player.inventory.stacks);
+    }
+    this.broadcast((other) => other.emit('traded', [a.player.id, b.player.id], [a.items, b.items]));
   }
 
   private dropItem(itemId: number, x: number, y: number, count: number): void {
