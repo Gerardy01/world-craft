@@ -90,7 +90,8 @@ export class World {
     }
     const index = y * this.width + x;
     layer[index] = id;
-    this.damage.delete(index);
+    // What is behind a block doesn't repair it.
+    if (layer === this.tiles || this.tiles[index] === AIR) this.damage.delete(index);
   }
 
   /**
@@ -113,14 +114,15 @@ export class World {
   }
 
   /**
-   * Puts a block in its layer of a tile. Returns false if that isn't free, or for a
-   * wall, if there is a block in front of it.
+   * Puts a block in its layer of a tile, so a wall can also go behind a block. Returns false if
+   * that layer isn't free.
    */
   place(x: number, y: number, id: number): boolean {
-    if (!this.inBounds(x, y) || this.getBlockId(x, y) !== AIR) return false;
-    if (getBlock(id)?.layer !== 'wall') this.setBlockId(x, y, id);
-    else if (this.getWallId(x, y) === AIR) this.setWallId(x, y, id);
-    else return false;
+    if (!this.inBounds(x, y)) return false;
+    const isWall = getBlock(id)?.layer === 'wall';
+    if ((isWall ? this.getWallId(x, y) : this.getBlockId(x, y)) !== AIR) return false;
+    if (isWall) this.setWallId(x, y, id);
+    else this.setBlockId(x, y, id);
     return true;
   }
 

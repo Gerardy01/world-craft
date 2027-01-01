@@ -11,7 +11,9 @@
     <style>
       html, body { margin: 0; height: 100%; height: 100dvh; background: #000; overflow: hidden; overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       /* The background is the sky: the game itself is see-through there. */
-      #game { width: 100%; height: 100%; touch-action: none; background: linear-gradient(#74b9e6, #bfe3f2); }
+      #game { position: relative; width: 100%; height: 100%; touch-action: none; background: linear-gradient(#74b9e6, #bfe3f2); }
+      /* So that a canvas that is still the old size can't push anything around. */
+      #game canvas { position: absolute; top: 0; left: 0; }
       #loading {
         position: fixed; inset: 0; z-index: 1; display: grid; place-items: center;
         background: linear-gradient(#74b9e6, #bfe3f2); color: #fff; font: bold 24px system-ui, sans-serif;

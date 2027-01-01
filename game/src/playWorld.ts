@@ -67,7 +67,25 @@ function startGame(scene: GameScene): Phaser.Game {
   game.events.once(Phaser.Core.Events.STEP, () => {
     game.events.on(Phaser.Core.Events.BLUR, () => game.loop.focus());
   });
+  keepFitted(game);
   return game;
+}
+
+/**
+ * Makes the game as big as the screen again whenever that changes size. Phaser listens to the window for this,
+ * but iPhones can tell about turning before the page has its new size, which left the game as it was.
+ */
+function keepFitted(game: Phaser.Game): void {
+  const parent = document.getElementById('game')!;
+  const observer = new ResizeObserver(() => {
+    const { scale } = game;
+    const { width, height } = parent.getBoundingClientRect();
+    if (!game.isBooted || (scale.width === width && scale.height === height)) return;
+    scale.getParentBounds();
+    scale.refresh();
+  });
+  observer.observe(parent);
+  game.events.once(Phaser.Core.Events.DESTROY, () => observer.disconnect());
 }
 
 async function stopGame(game: Phaser.Game): Promise<void> {

@@ -83,6 +83,8 @@ export class CameraZoom {
 
   /** Re-applies the limits after the screen changed size. */
   private refresh(): void {
+    // Phaser only does this for a camera that still has the size from just before.
+    this.camera.setSize(this.scale.width, this.scale.height);
     this.set(this.camera.zoom);
   }
 
