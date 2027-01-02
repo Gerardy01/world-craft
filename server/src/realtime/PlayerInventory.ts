@@ -71,12 +71,12 @@ export class PlayerInventory {
     this.dirty = true;
   }
 
-  /** Returns a code of what is wrong, changing nothing, or null */
-  buy({ itemId, count, price }: ShopOffer): string | null {
-    if (this.gemCount < price) return 'SHOP001';
-    if (this.count(itemId) + count > MAX_ITEM_COUNT) return 'SHOP002';
-    this.gemCount -= price;
-    this.add(itemId, count);
+  /** Buys this `amount` times. Returns a code of what is wrong, changing nothing, or null */
+  buy({ itemId, count, price }: ShopOffer, amount: number): string | null {
+    if (this.gemCount < price * amount) return 'SHOP001';
+    if (this.count(itemId) + count * amount > MAX_ITEM_COUNT) return 'SHOP002';
+    this.gemCount -= price * amount;
+    this.add(itemId, count * amount);
     return null;
   }
 

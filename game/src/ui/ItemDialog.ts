@@ -9,12 +9,14 @@ interface ItemDialogOptions {
   action: string;
   itemName: string;
   icon: HTMLElement;
-  /** How many the player has at this moment. */
+  /** The most there can be at this moment: how many the player has, unless there is a `getHint`. */
   getMax: () => number;
+  /** To show below the amount instead of how many they have. */
+  getHint?: (count: number) => (string | Node)[];
   /** For what can't be undone: shown to agree to before it is done. */
   warning?: string;
   /** Does it. Returns what is wrong if that isn't possible. */
-  onDone: (count: number) => string | undefined;
+  onDone: (count: number) => string | undefined | Promise<string | undefined>;
 }
 
 /** Asks how many of an item to do something with. The game goes on behind it, without getting any keys. */
@@ -54,7 +56,7 @@ export class ItemDialog {
     less.ariaLabel = 'One less';
     const more = createButton('+', 'item-dialog-step', () => this.setAmount(this.amount + 1));
     more.ariaLabel = 'One more';
-    const all = createButton('All', 'item-dialog-step', () => this.setAmount(options.getMax()));
+    const all = createButton(options.getHint ? 'Max' : 'All', 'item-dialog-step', () => this.setAmount(options.getMax()));
     this.amountRow.className = 'item-dialog-amount';
     this.amountRow.append(less, this.input, more, all);
 
@@ -86,6 +88,8 @@ export class ItemDialog {
 
   /** Call when the player's items changed. */
   update(): void {
+    // Then it is about to close, or to say what is wrong.
+    if (this.submitButton.disabled) return;
     const max = this.options.getMax();
     if (max === 0 || (this.asked ?? 0) > max) this.close();
     else if (this.asked === undefined) {
@@ -119,13 +123,13 @@ export class ItemDialog {
       'submit',
       (e) => {
         e.preventDefault();
-        this.submit();
+        void this.submit();
       },
       { signal },
     );
   }
 
-  private submit(): void {
+  private async submit(): Promise<void> {
     const { action, itemName, warning, onDone } = this.options;
     const count = this.asked ?? this.amount;
     if (count < 1) {
@@ -145,14 +149,18 @@ export class ItemDialog {
       return;
     }
     if (performance.now() - this.askedAt < DOUBLE_TAP_TIME) return;
-    const problem = onDone(count);
+    // Not again until it is done
+    this.submitButton.disabled = true;
+    const problem = await onDone(count);
+    this.submitButton.disabled = false;
     if (problem) this.showProblem(problem);
     else this.close();
   }
 
   private showHint(): void {
     this.message.className = '';
-    this.message.textContent = `You have ${this.options.getMax()}.`;
+    const { getHint, getMax } = this.options;
+    this.message.replaceChildren(...(getHint?.(this.amount) ?? [`You have ${getMax()}.`]));
   }
 
   private showProblem(text: string): void {

@@ -97,6 +97,20 @@
   margin-top: 4px;
 }
 
+/* Takes no room among the rest */
+.shop-notices {
+  position: absolute;
+}
+
+/* Right above the button to go back */
+.shop-notices .toast {
+  top: auto;
+  bottom: calc(76px + var(--margin-y));
+  max-width: calc(100vw - 48px);
+  background: #2b8a3e;
+  font-weight: bold;
+}
+
 /* On its side, a phone has little height */
 @media (max-height: 480px) {
   .friend-dialog:has(.shop-grid) {

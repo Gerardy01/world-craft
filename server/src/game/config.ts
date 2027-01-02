@@ -36,8 +36,8 @@ export const TRADE_SLOTS = 4;
 /** Longest message in the chat, in characters. */
 export const CHAT_MAX_LENGTH = 120;
 
-/** The most of one item a player can carry. Only the server needs to know. */
+/** The most of one item a player can carry. */
 export const MAX_ITEM_COUNT = 200;
 
-/** The most gems a player can have. Same. */
+/** The most gems a player can have. Only the server needs to know. */
 export const MAX_GEMS = 1_000_000_000;

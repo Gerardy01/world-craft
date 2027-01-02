@@ -1,8 +1,13 @@
+import { ApiError } from '../api/ApiClient';
+import { MAX_ITEM_COUNT } from '../config';
 import { createActionButton } from '../friends/friendButtons';
 import { createText, FriendDialog } from '../friends/FriendDialog';
+import { CountingGems } from '../gems/CountingGems';
 import { createGemAmount, createGemIcon } from '../gems/gemAmount';
 import { BLOCK_DATA } from '../blocks/blockData';
 import { getItemName } from '../items/items';
+import { ItemDialog } from '../ui/ItemDialog';
+import { Toast } from '../ui/Toast';
 import { GEM_PACKS, SHOP_OFFERS, type ShopOffer } from './offers';
 import './shop.css';
 
@@ -12,7 +17,7 @@ interface ShopOptions {
   getCount: (itemId: number) => number;
   getGems: () => number;
   /** Throws an ApiError with a message for the player if it can't be done. */
-  onBuy: (offerId: string) => Promise<void>;
+  onBuy: (offerId: string, amount: number) => Promise<void>;
 }
 
 /** A kind of thing to buy. */
@@ -26,7 +31,11 @@ interface ShopTab {
 export class ShopDialog {
   private readonly dialog = new FriendDialog('Shop');
   private readonly options: ShopOptions;
-  private readonly balance = createText('', 'shop-balance');
+  private readonly gems = new CountingGems();
+  /** Inside the window, as that is in front of everything else. */
+  private readonly toast: Toast;
+  /** Asking how many to buy, or already closed. */
+  private itemDialog?: ItemDialog;
   private readonly grid = document.createElement('div');
   /** What changes with every purchase: how many the player has of each item. */
   private readonly owned = new Map<HTMLElement, number>();
@@ -60,13 +69,23 @@ export class ShopDialog {
       this.update();
     };
     bar.append(...buttons);
-    this.dialog.show(this.balance, bar, this.grid);
+    const balance = createText('You have ', 'shop-balance');
+    balance.append(this.gems.root);
+    const notices = document.createElement('div');
+    notices.className = 'shop-notices';
+    this.toast = new Toast(notices);
+    this.dialog.signal.addEventListener('abort', () => {
+      this.itemDialog?.close();
+      this.toast.destroy();
+    });
+    this.dialog.show(balance, bar, this.grid, notices);
     open(this.tabs[0]);
   }
 
   /** Call when the player's gems or items changed. */
   update(): void {
-    this.balance.replaceChildren('You have ', createGemAmount(this.options.getGems()));
+    this.gems.show(this.options.getGems());
+    this.itemDialog?.update();
     for (const [text, itemId] of this.owned) text.textContent = `You have ${this.options.getCount(itemId)}`;
   }
 
@@ -74,12 +93,41 @@ export class ShopDialog {
     this.dialog.close();
   }
 
-  private createOffer({ id, itemId, count, price }: ShopOffer): HTMLElement {
+  /** Asks how many, and whether that is what they want to pay. Throws an ApiError if they can't buy any. */
+  private ask({ id, itemId, count, price }: ShopOffer): void {
+    const { createIcon, getCount, getGems, onBuy } = this.options;
+    const getAffordable = () => Math.floor(getGems() / price);
+    const getRoom = () => Math.floor((MAX_ITEM_COUNT - getCount(itemId)) / count);
+    if (getAffordable() < 1) throw ApiError.fromCode('SHOP001');
+    if (getRoom() < 1) throw ApiError.fromCode('SHOP002');
+    const itemName = getItemName(itemId);
+    this.itemDialog?.close();
+    this.itemDialog = new ItemDialog({
+      action: 'Buy',
+      itemName: count === 1 ? itemName : `${count} ${itemName}`,
+      icon: createIcon(itemId),
+      getMax: () => Math.min(getAffordable(), getRoom()),
+      getHint: (amount) => ['Total: ', createGemAmount(amount * price)],
+      onDone: async (amount) => {
+        try {
+          await onBuy(id, amount);
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error;
+          return error.message;
+        }
+        this.toast.show(`You bought ${amount * count} × ${itemName}!`);
+        return undefined;
+      },
+    });
+  }
+
+  private createOffer(offer: ShopOffer): HTMLElement {
+    const { itemId, count, price } = offer;
     const itemName = getItemName(itemId);
     const name = createText(count === 1 ? itemName : `${count} ${itemName}`, 'shop-name');
     const owned = createText('', 'friend-note');
     this.owned.set(owned, itemId);
-    const buy = createActionButton('', 'friend-main', () => this.options.onBuy(id), this.dialog.showProblem);
+    const buy = createActionButton('', 'friend-main', async () => this.ask(offer), this.dialog.showProblem);
     buy.ariaLabel = `Buy ${count} ${itemName} for ${price} gems`;
     buy.append(createGemAmount(price));
     const box = document.createElement('div');

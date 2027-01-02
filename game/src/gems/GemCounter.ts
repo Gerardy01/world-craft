@@ -1,8 +1,9 @@
-import { createGemAmount } from './gemAmount';
+import { CountingGems } from './CountingGems';
 
 /** Shows how many gems the player has, below the round buttons. Pressing it opens the shop. */
 export class GemCounter {
   private readonly root = document.createElement('button');
+  private readonly amount = new CountingGems();
 
   /** `parent` is the column of round buttons. */
   constructor(parent: HTMLElement, onPress: () => void) {
@@ -13,11 +14,12 @@ export class GemCounter {
       this.root.blur();
       onPress();
     });
+    this.root.append(this.amount.root);
     parent.append(this.root);
   }
 
   show(gems: number): void {
     this.root.ariaLabel = `${gems} gems, open the shop`;
-    this.root.replaceChildren(createGemAmount(gems));
+    this.amount.show(gems);
   }
 }

@@ -142,8 +142,9 @@ function handlePlayer(
 
   socket.on('leaveTrade', (tradeId) => visit?.room.trades.leave(visit.player, tradeId));
 
-  socket.on('buy', (offerId, done) => {
-    if (visit && typeof done === 'function') done(visit.room.buy(visit.player, offerId));
+  socket.on('buy', (offerId, amount, done) => {
+    if (!visit || !isCount(amount) || typeof done !== 'function') return;
+    done(visit.room.buy(visit.player, offerId, amount));
   });
 
   socket.on('addGems', (amount, done) => {

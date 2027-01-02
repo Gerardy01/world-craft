@@ -257,9 +257,10 @@ export class WorldRoom {
   }
 
   drop(player: RoomPlayer, itemId: number, count: number): void {
-    const tile = getDropTile(this.world, getPlayerBox(player), player.facing);
+    const box = getPlayerBox(player);
+    const tile = getDropTile(this.world, box, player.facing);
     if (tile && player.changes.take() && this.takeAway(player, itemId, count)) {
-      const item = this.items.drop(itemId, tile.x, tile.y, count, DROP_SPREAD);
+      const item = this.items.drop(itemId, tile.x, tile.y, count, DROP_SPREAD, box);
       this.announceDrop(item, player);
     }
     player.socket.emit('inventory', player.inventory.stacks);
@@ -284,11 +285,11 @@ export class WorldRoom {
   }
 
   /** Returns a code of what is wrong, or null */
-  buy(player: RoomPlayer, offerId: string): string | null {
+  buy(player: RoomPlayer, offerId: string, amount: number): string | null {
     const offer = SHOP_OFFERS.find(({ id }) => id === offerId);
     if (!offer) return 'SHOP004';
     if (!player.changes.take()) return 'SHOP003';
-    const problem = player.inventory.buy(offer);
+    const problem = player.inventory.buy(offer, amount);
     if (problem) return problem;
     player.socket.emit('inventory', player.inventory.stacks);
     player.socket.emit('gems', player.inventory.gems);

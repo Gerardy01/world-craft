@@ -118,6 +118,16 @@
   color: #fff;
 }
 
+.item-dialog p .gem-amount {
+  color: #fff;
+  font-size: 17px;
+  vertical-align: bottom;
+}
+
+.item-dialog button:disabled {
+  opacity: 0.5;
+}
+
 @media (max-height: 480px) {
   .item-dialog {
     margin-top: calc(12px + env(safe-area-inset-top));

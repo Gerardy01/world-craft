@@ -200,9 +200,9 @@ export class WorldConnection {
     if (problem) throw ApiError.fromCode(problem);
   }
 
-  /** Buys one of SHOP_OFFERS. The player has it by the time this is done. */
-  async buy(offerId: string): Promise<void> {
-    const problem = await this.ask((socket) => socket.emitWithAck('buy', offerId));
+  /** Buys one of SHOP_OFFERS, `amount` times. The player has it by the time this is done. */
+  async buy(offerId: string, amount: number): Promise<void> {
+    const problem = await this.ask((socket) => socket.emitWithAck('buy', offerId, amount));
     if (problem) throw ApiError.fromCode(problem);
   }
 

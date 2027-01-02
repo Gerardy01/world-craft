@@ -548,8 +548,8 @@ export class GameScene extends Phaser.Scene {
       createIcon: (itemId) => createItemIcon(this, itemId),
       getCount: (itemId) => this.inventory.count(itemId),
       getGems: () => this.gems,
-      onBuy: async (offerId) => {
-        await this.connection.buy(offerId);
+      onBuy: async (offerId, amount) => {
+        await this.connection.buy(offerId, amount);
         this.sounds.play('pickup');
       },
     });
@@ -822,9 +822,15 @@ export class GameScene extends Phaser.Scene {
   }
 
   private askDrop(itemId: number): void {
+    const hasRoom = () => getDropTile(this.world, this.player.body, this.player.facing) !== undefined;
+    const noRoom = 'There is no room in front of you to drop this.';
+    if (!hasRoom()) {
+      this.toast.show(noRoom);
+      return;
+    }
     this.openItemDialog(itemId, 'Drop', (count) => {
-      const { body, facing } = this.player;
-      if (!getDropTile(this.world, body, facing)) return 'There is no room next to you. Move and try again.';
+      // Someone may have built there in the meantime
+      if (!hasRoom()) return noRoom;
       // The server has to know which way they are facing.
       this.sendMove();
       this.connection.drop(itemId, count);

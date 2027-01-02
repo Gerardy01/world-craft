@@ -1,6 +1,9 @@
 import { DROPPED_ITEM_SIZE, TILE_SIZE } from '@/game/config';
 import type { TileArea } from '@/game/world/reach';
 
+/** Between an item and whoever dropped it, in pixels, so that they don't pick it up again at once */
+const DROPPER_GAP = 2;
+
 export interface DroppedItem {
   id: number;
   itemId: number;
@@ -27,20 +30,28 @@ export class DroppedItems {
   /**
    * Drops an item in a tile, slightly off-centre so that several stay visible. `spread` is the size of
    * the area around the centre of the tile that it can be in, in pixels: anywhere in the tile by default.
+   * `dropper` is the body (in pixels) of a player beside or partly in the tile, which the item stays clear of.
    */
   drop(
     itemId: number,
     tileX: number,
     tileY: number,
     count = 1,
-    spread = TILE_SIZE - DROPPED_ITEM_SIZE
+    spread = TILE_SIZE - DROPPED_ITEM_SIZE,
+    dropper?: TileArea
   ): DroppedItem {
     const offset = () => TILE_SIZE / 2 + (Math.random() - 0.5) * spread;
+    let x = tileX * TILE_SIZE + offset();
+    if (dropper) {
+      const distance = DROPPED_ITEM_SIZE / 2 + DROPPER_GAP;
+      const isRight = (tileX + 0.5) * TILE_SIZE > (dropper.left + dropper.right) / 2;
+      x = isRight ? Math.max(x, dropper.right + distance) : Math.min(x, dropper.left - distance);
+    }
     const item: DroppedItem = {
       id: this.nextId++,
       itemId,
       count,
-      x: tileX * TILE_SIZE + offset(),
+      x,
       y: tileY * TILE_SIZE + offset(),
     };
     this.items.push(item);

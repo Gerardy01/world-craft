@@ -248,7 +248,7 @@ export interface ClientEvents {
   place(x: number, y: number, blockId: number, done: (result: PlaceResult) => void): void;
   /** Equips an item, or puts it away. The answer is an `inventory`. */
   equip(itemId: number, equipped: boolean): void;
-  /** Drops items next to the player, see `getDropTile`. The answer is an `inventory`. */
+  /** Drops items in front of the player, if there is room: see `getDropTile`. The answer is an `inventory`. */
   drop(itemId: number, count: number): void;
   /** Destroys items. The answer is an `inventory`. */
   trash(itemId: number, count: number): void;
@@ -266,8 +266,8 @@ export interface ClientEvents {
   acceptTrade(version: number): void;
   /** Stops a trade, or declines it. */
   leaveTrade(tradeId: number): void;
-  /** Buys one of SHOP_OFFERS, by its id. The answer is a code of what is wrong, or null after an `inventory` and `gems`. */
-  buy(offerId: string, done: (problem: string | null) => void): void;
+  /** Buys one of SHOP_OFFERS, by its id, `amount` times at once. The answer is a code of what is wrong, or null after an `inventory` and `gems`. */
+  buy(offerId: string, amount: number, done: (problem: string | null) => void): void;
   /** Gives one of MOD_ITEMS. This and the next ones are only for those with the permission. The answer is an `inventory`. */
   addItem(itemId: number): void;
   /** Gives one of MOD_GEMS. The answer is whether that was possible, after a `gems`. */
