@@ -10,6 +10,8 @@ export interface ChangingWorld {
   claimArea(size: number): void;
   /** Undoes that */
   releaseArea(): void;
+  /** Takes away what is written on the block */
+  erase(): void;
 }
 
 /**
@@ -20,6 +22,8 @@ export interface ChangingWorld {
 export interface BlockBehavior {
   /** Whether clearing the world leaves the block there */
   readonly staysOnClear?: boolean;
+  /** Whether players can write something on the block */
+  readonly writable?: boolean;
   /** On top of the rules for every block where a lock is, see world/access.ts */
   mayHit?(access: TileAccess): boolean;
   /** Same for placing it. `anywhere` is for someone who may build in every world, as if it were theirs. */
@@ -29,7 +33,7 @@ export interface BlockBehavior {
 }
 
 /** A behavior as written in the block data */
-export type BehaviorData = { type: 'worldLock' } | { type: 'areaLock'; size: number };
+export type BehaviorData = { type: 'worldLock' } | { type: 'areaLock'; size: number } | { type: 'sign' };
 
 /** Makes the world the player's own for as long as it is there. Only they can break it, and there can only be one. Not in a world where others have a lock already. */
 class WorldLockBehavior implements BlockBehavior {
@@ -77,6 +81,15 @@ class AreaLockBehavior implements BlockBehavior {
   }
 }
 
+/** Has a text, which players change with the wrench. The game shows it to who stands there. */
+class SignBehavior implements BlockBehavior {
+  readonly writable = true;
+
+  onBreak(world: ChangingWorld): void {
+    world.erase();
+  }
+}
+
 /** Factory: turns behavior data into the object that does it */
 export function createBehavior(data: BehaviorData): BlockBehavior {
   switch (data.type) {
@@ -84,5 +97,7 @@ export function createBehavior(data: BehaviorData): BlockBehavior {
       return new WorldLockBehavior();
     case 'areaLock':
       return new AreaLockBehavior(data.size);
+    case 'sign':
+      return new SignBehavior();
   }
 }

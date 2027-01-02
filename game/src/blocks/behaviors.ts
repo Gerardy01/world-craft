@@ -29,6 +29,8 @@ export interface WrenchingPlayer {
   manageArea(): void;
   /** Opens the window to lock or unlock this block. */
   manageLock(): void;
+  /** Opens the window to change what is written on this block. */
+  write(): void;
 }
 
 export interface Touch {
@@ -47,6 +49,8 @@ export interface BlockBehavior {
   readonly staysOnClear?: boolean;
   /** Whether what is covered by locks already stands out more, for a player who is about to place the block. */
   readonly showsLockedAreas?: boolean;
+  /** Whether players can write something on the block. It shows to who stands in front of it. */
+  readonly writable?: boolean;
   /**
    * On top of the rules for every block where a lock is, see world/access.ts: returns
    * what to tell a player who can't hit this.
@@ -71,7 +75,8 @@ export type BehaviorData =
   | { type: 'kill' }
   | { type: 'exit' }
   | { type: 'worldLock' }
-  | { type: 'areaLock' };
+  | { type: 'areaLock' }
+  | { type: 'sign' };
 
 class HurtBehavior implements BlockBehavior {
   private readonly damage: number;
@@ -155,6 +160,21 @@ class AreaLockBehavior implements BlockBehavior {
   }
 }
 
+/** Has a text, which everyone who may build where it is can change. */
+class SignBehavior implements BlockBehavior {
+  readonly writable = true;
+
+  showsWrench({ role }: TileAccess): boolean {
+    return role !== 'visitor';
+  }
+
+  onWrench(player: WrenchingPlayer): void {
+    const { owner, role } = player.access;
+    if (role === 'visitor') player.tell(`Only ${owner} and players with access can write on this.`);
+    else player.write();
+  }
+}
+
 /** For blocks with a `lock`, which get this by themselves. */
 export class LockableBehavior implements BlockBehavior {
   /** Also without an owner, to tell that there has to be one. */
@@ -185,5 +205,7 @@ export function createBehavior(data: BehaviorData): BlockBehavior {
       return new WorldLockBehavior();
     case 'areaLock':
       return new AreaLockBehavior();
+    case 'sign':
+      return new SignBehavior();
   }
 }

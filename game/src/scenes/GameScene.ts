@@ -35,6 +35,7 @@ import { Friends } from '../friends/Friends';
 import { FriendsMenu } from '../friends/FriendsMenu';
 import { LockDialog } from '../friends/LockDialog';
 import { PlayerDialog } from '../friends/PlayerDialog';
+import { SignDialog } from '../friends/SignDialog';
 import { GemCounter } from '../gems/GemCounter';
 import { HitSmoke, loadHitSmoke } from '../HitSmoke';
 import { HitWind, loadHitWind } from '../HitWind';
@@ -75,6 +76,7 @@ import { getDropTile } from '../world/dropTile';
 import { DroppedItems } from '../world/DroppedItems';
 import { Health } from '../world/Health';
 import { getReach, isInArea, overlapsTile, type TileArea } from '../world/reach';
+import { Signs } from '../world/Signs';
 import { World } from '../world/World';
 import { WorldTiles } from '../WorldTiles';
 
@@ -108,6 +110,7 @@ function toTileCentre({ x, y }: Tile): { x: number; y: number } {
 
 export class GameScene extends Phaser.Scene {
   private background!: Background;
+  private readonly api: ApiClient;
   private readonly connection: WorldConnection;
   private readonly snapshot: WorldSnapshot;
   private readonly chat: Chat;
@@ -153,6 +156,7 @@ export class GameScene extends Phaser.Scene {
   /** Without the area locks, see `getAccessAt`. */
   private access: WorldAccess;
   private readonly areaLocks: AreaLocks;
+  private readonly signs: Signs;
   private lockedAreas!: LockedAreas;
   private readonly friends: Friends;
   private readonly powers = new ModPowers(() => this.applyPowers());
@@ -196,6 +200,7 @@ export class GameScene extends Phaser.Scene {
     onLeave: (goTo?: string) => void,
   ) {
     super('GameScene');
+    this.api = api;
     this.connection = connection;
     this.snapshot = snapshot;
     this.chat = chat;
@@ -204,6 +209,7 @@ export class GameScene extends Phaser.Scene {
     this.tag = snapshot.you;
     this.friends = new Friends(api);
     this.world = World.fromData(snapshot.world);
+    this.signs = new Signs(this.world);
     this.areaLocks = new AreaLocks(snapshot.world.width);
     this.areaLocks.reset(snapshot.areaLocks);
     this.droppedItems = new DroppedItems(snapshot.world.droppedItems);
@@ -422,6 +428,7 @@ export class GameScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     if (this.online && !this.respawning) this.play(delta);
     this.updateStatus();
+    this.nameLabel.showSign(this.signs.read(this.standingTile));
     this.remotePlayers.update(delta);
     this.openingBlocks.update(this.playerArea, this.remotePlayers.getShownBoxes(), delta);
     const { worldView } = this.cameras.main;
@@ -571,6 +578,7 @@ export class GameScene extends Phaser.Scene {
     this.addItemDialog?.close();
     this.addItemDialog = new AddItemDialog({
       createIcon: (itemId) => createItemIcon(this, itemId),
+      find: (query) => this.api.findModItems(query),
       onAdd: (itemId) => {
         if (this.online) this.connection.addItem(itemId);
       },
@@ -689,6 +697,12 @@ export class GameScene extends Phaser.Scene {
               get: () => this.connection.getAreaLock(x, y),
               change: (change) => this.connection.changeAreaLock(x, y, change),
             }),
+        ),
+      write: () =>
+        this.openBlockDialog(
+          { x, y },
+          () =>
+            new SignDialog(block.name, this.signs.read({ x, y }), (text) => this.connection.write(x, y, text)),
         ),
       manageLock: () =>
         this.openBlockDialog(
@@ -1071,6 +1085,7 @@ export class GameScene extends Phaser.Scene {
         // Otherwise the answer that is still to come will be newer.
         if (!this.unanswered.has(`${tile.x},${tile.y}`)) this.showTile(tile);
       },
+      sign: (sign) => this.signs.set(sign),
       worldCleared: () => {
         this.world.clear();
         this.tiles.refreshAll();
@@ -1156,6 +1171,7 @@ export class GameScene extends Phaser.Scene {
     this.remotePlayers.clear();
     for (const player of players) this.remotePlayers.add(player);
     this.areaLocks.reset(areaLocks);
+    this.signs.reset(world.signs);
     this.showAccess(access);
   }
 

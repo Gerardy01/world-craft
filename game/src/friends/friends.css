@@ -165,6 +165,27 @@
   color: #2b2008;
 }
 
+.friend-field {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 2px solid rgb(255 255 255 / 0.5);
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.35);
+  color: inherit;
+  /* Below 16px, iPhones zoom in on the field. */
+  font: 16px/1.4 system-ui, sans-serif;
+  resize: none;
+  /* The page turns selecting off, which on iPhones also stops typing. */
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.friend-field:focus {
+  border-color: #ffd23f;
+  outline: none;
+}
+
 /* All of it can be tapped */
 .friend-checkbox {
   display: flex;

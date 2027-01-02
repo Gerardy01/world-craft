@@ -39,6 +39,7 @@ const FORWARDED = [
   'itemPickedUp',
   'access',
   'areaLock',
+  'sign',
   'chat',
   'inventory',
   'gems',
@@ -218,6 +219,11 @@ export class WorldConnection {
   async lockBlock(x: number, y: number, locked: boolean): Promise<void> {
     const done = await this.ask((socket) => socket.emitWithAck('lockBlock', x, y, locked));
     if (!done) throw ApiError.fromCode('WORLD004');
+  }
+
+  /** Changes what is written on a block. */
+  async write(x: number, y: number, text: string): Promise<void> {
+    if (!(await this.ask((socket) => socket.emitWithAck('write', x, y, text)))) throw ApiError.fromCode('WORLD006');
   }
 
   /** About a lock for a part of the world. Only for who placed it. */

@@ -35,7 +35,7 @@ export class World {
     this.walls = new Uint16Array(width * height).fill(AIR);
   }
 
-  static fromData({ width, height, spawn, blocks, walls }: Omit<WorldData, 'name' | 'droppedItems'>): World {
+  static fromData({ width, height, spawn, blocks, walls }: Omit<WorldData, 'name' | 'droppedItems' | 'signs'>): World {
     const world = new World(width, height);
     world.spawn = { ...spawn };
     world.tiles.set(blocks);

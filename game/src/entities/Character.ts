@@ -15,6 +15,7 @@ import {
 } from '../items/equipmentData';
 import { ALL_EQUIPMENT, getEquipment } from '../items/items';
 import { BACK_MOTIONS, type WornPose } from './backMotions';
+import { HeldItem } from './HeldItem';
 import type { Point } from './hitEffects';
 import { WornOverlay } from './WornOverlay';
 
@@ -116,7 +117,7 @@ export function loadCharacter(scene: Phaser.Scene): void {
   const cell = { frameWidth: WORN_CELL.width, frameHeight: WORN_CELL.height };
   for (const item of ALL_EQUIPMENT) {
     if (!isWorn(item)) {
-      scene.load.image(item.image, item.image);
+      HeldItem.load(scene, item);
       continue;
     }
     scene.load.spritesheet(item.image, item.image, cell);
@@ -150,7 +151,7 @@ export class Character extends Phaser.GameObjects.Container {
   private readonly upper: Phaser.GameObjects.Container;
   /** What is worn around the neck: moves with the body, but is in front of the head, covering the chin. */
   private readonly neckWear: Phaser.GameObjects.Container;
-  private held?: Phaser.GameObjects.Image;
+  private held?: HeldItem;
   /** The hair behind the player: moves with the head, but behind the whole body. */
   private readonly hairBehind: Phaser.GameObjects.Container;
   /** What is on the back: moves with the body, but behind everything. */
@@ -250,12 +251,7 @@ export class Character extends Phaser.GameObjects.Container {
 
   private hold(item?: HeldEquipmentData): void {
     this.held?.destroy();
-    this.held = undefined;
-    if (!item) return;
-    this.held = this.scene.add.image(0, ARM_LENGTH, item.image).setName(item.name).setRotation(HELD_ANGLE);
-    this.held.setOrigin(item.grip.x / this.held.width, item.grip.y / this.held.height);
-    // Behind the hand
-    this.parts.rightHand.addAt(this.held, 0);
+    this.held = item && new HeldItem(this.scene, this.parts.rightHand, item, ARM_LENGTH, HELD_ANGLE);
   }
 
   private wear(items: readonly WornEquipmentData[]): void {
@@ -301,7 +297,10 @@ export class Character extends Phaser.GameObjects.Container {
 
   /** Swings the hand, for hitting or placing something. With `hitAt`, what it wears can react to a hit there. */
   swing(hitAt?: Point): void {
-    if (hitAt) for (const overlay of this.overlays) overlay.hit(hitAt);
+    if (hitAt) {
+      this.held?.hit(hitAt);
+      for (const overlay of this.overlays) overlay.hit(hitAt);
+    }
     // Not starting over all the time when it is asked for faster than this.
     if (this.strike === undefined || this.strike > 0.5) this.strike = 0;
   }
@@ -363,6 +362,7 @@ export class Character extends Phaser.GameObjects.Container {
     this.poseHairBehind();
     this.poseWorn();
     this.poseDead(facing);
+    this.held?.animate(this.idleTime);
   }
 
   /** Keeps the hair behind the player, and the face of a ghost, on the head. Call once that has its pose. */

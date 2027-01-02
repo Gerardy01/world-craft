@@ -6,7 +6,7 @@
 }
 
 .mod-button[hidden],
-.friend-dialog .mod-item[hidden] {
+.friend-dialog .mod-retry[hidden] {
   display: none;
 }
 
@@ -74,6 +74,39 @@
   outline: none;
 }
 
+/* The same size whatever is found. Only the items scroll. */
+.friend-dialog:has(.mod-items) {
+  height: min(640px, calc(100dvh - 24px));
+}
+
+.friend-dialog:has(.mod-items) .friend-content {
+  flex: 1;
+  overflow: hidden;
+}
+
+.mod-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.friend-content > .mod-scroller {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.mod-end {
+  min-height: 1px;
+  text-align: center;
+}
+
+.friend-dialog .mod-retry {
+  display: block;
+  margin: 8px auto 0;
+}
+
 .mod-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -94,12 +127,24 @@
 /* On its side, a phone has little height: more next to each other instead */
 @media (max-height: 480px) {
   .friend-dialog:has(.mod-items) {
-    width: min(640px, calc(100vw - 32px));
+    width: min(720px, calc(100vw - 32px));
     gap: 8px;
     padding: 10px 16px;
   }
 
+  /* Beside each other */
+  .mod-filters {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .mod-filters form {
+    flex: 0 0 150px;
+  }
+
   .mod-tabs {
+    flex: 1;
+    min-width: 0;
     flex-wrap: nowrap;
     overflow-x: auto;
     overscroll-behavior: contain;
@@ -124,10 +169,9 @@
   gap: 2px;
   height: auto;
   min-height: 84px;
-  padding: 8px 4px;
-  font-size: 13px;
+  padding: 8px 3px;
+  font-size: 12px;
 }
-
 
 .friend-dialog .mod-item:active {
   border-color: #ffd23f;

@@ -57,6 +57,7 @@ export class HomeModTools {
   private openAddItem(): void {
     this.addItemDialog = new AddItemDialog({
       createIcon: loadItemIcon,
+      find: (query) => this.api.findModItems(query),
       onAdd: async (itemId) => {
         await this.api.addItem(itemId);
       },

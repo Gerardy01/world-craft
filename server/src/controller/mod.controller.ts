@@ -17,6 +17,10 @@ class ModController {
     return await respond(res, 'Name changed', worldServer.setAliasAnywhere(req.user!.accountId, req.body.alias));
   }
 
+  static async findItems(req: Request, res: Response) {
+    return await respond(res, 'Items fetched', worldServer.findModItems(req.user!.accountId, res.locals.query));
+  }
+
   static async addItem(req: Request, res: Response) {
     return await respond(res, 'Item added', worldServer.addItemAnywhere(req.user!.accountId, req.body.itemId));
   }

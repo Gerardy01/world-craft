@@ -9,7 +9,7 @@ export interface IWorldRepository {
   /** Includes the name of its admin */
   findOneByName(name: string): Promise<World | null>;
   /** Does nothing if a world with this name exists */
-  createIfMissing(name: string, layout: Omit<WorldData, 'name' | 'droppedItems'>): Promise<void>;
+  createIfMissing(name: string, layout: Omit<WorldData, 'name' | 'droppedItems' | 'signs'>): Promise<void>;
   /** Saves the parts of a world that can change */
   update(
     id: number,
@@ -30,7 +30,7 @@ export class WorldRepository implements IWorldRepository {
 
   async createIfMissing(
     name: string,
-    { width, height, spawn, blocks, walls }: Omit<WorldData, 'name' | 'droppedItems'>
+    { width, height, spawn, blocks, walls }: Omit<WorldData, 'name' | 'droppedItems' | 'signs'>
   ): Promise<void> {
     await World.bulkCreate([{ name, width, height, spawn_x: spawn.x, spawn_y: spawn.y, blocks, walls }], {
       ignoreDuplicates: true,
@@ -39,7 +39,7 @@ export class WorldRepository implements IWorldRepository {
 
   async update(
     id: number,
-    { blocks, walls, droppedItems }: WorldData,
+    { blocks, walls, droppedItems, signs }: WorldData,
     { admin, coAdmins, bans }: WorldOwnership,
     areaLocks: readonly AreaLock[],
     transaction: Transaction
@@ -49,6 +49,7 @@ export class WorldRepository implements IWorldRepository {
         blocks,
         walls,
         dropped_items: droppedItems,
+        signs,
         admin_id: admin?.id ?? null,
         sub_admin_ids: coAdmins.map((member) => member.id),
         bans,

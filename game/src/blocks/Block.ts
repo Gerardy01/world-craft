@@ -116,6 +116,11 @@ export class Block {
     return this.behaviors.some((behavior) => behavior.showsLockedAreas);
   }
 
+  /** Whether players can write something on it. */
+  get writable(): boolean {
+    return this.behaviors.some((behavior) => behavior.writable);
+  }
+
   /** Why what the block does keeps this player from hitting it, if it does. For all of the rules, see world/access.ts. */
   getHitRefusal(access: TileAccess): string | undefined {
     return this.findRefusal((behavior) => behavior.refuseHit?.(access));

@@ -1,4 +1,5 @@
-import type { FriendNews, ItemStack, KickReason, ModTools, Permission, Power, WorldSnapshot } from '@/game/protocol';
+import { findModItems, type ModItemQuery } from '@/game/items/modItems';
+import type { FriendNews, ItemStack, KickReason, ModItemPage, ModTools, Permission, Power, WorldSnapshot } from '@/game/protocol';
 import type { RoleReturn } from '@/interfaces/IRole';
 import { TokenBucket } from '@/realtime/limits';
 import { LoadingCache } from '@/realtime/LoadingCache';
@@ -142,6 +143,11 @@ export class WorldServer {
     if (powers.isEmpty) return { powers: [], inventory: [], gems: 0 };
     const { stacks, gems } = await this.inventories.get(accountId);
     return { powers: powers.list, inventory: stacks, gems };
+  }
+
+  /** Some of what the player can add to their items, or undefined if they can't do that */
+  async findModItems(accountId: string, query: ModItemQuery): Promise<ModItemPage | undefined> {
+    return (await this.getPowers(accountId)).has('addItem') ? findModItems(query) : undefined;
   }
 
   /** Like `setPower`, wherever the player is. Returns all of their powers, or undefined if they can't do that. */

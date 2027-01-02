@@ -14,7 +14,7 @@ export class WornOverlay {
     this.picture = scene.add.image(0, 0, data.image, 0);
     this.picture.setOrigin(data.root.x / data.width, data.root.y / data.height);
     if (!data.hitEffect) return;
-    this.hitEffect = createHitEffect(scene, data.hitEffect);
+    this.hitEffect = createHitEffect(scene, data.hitEffect, (pixel) => this.toWorld(pixel));
     this.picture.once(Phaser.GameObjects.Events.DESTROY, () => this.hitEffect?.destroy());
   }
 
@@ -35,7 +35,7 @@ export class WornOverlay {
     this.picture.setFrame(Math.floor(idleTime / frameTime) % frames, false, false);
     this.picture.setPosition(neck.x, neck.y - above + Math.sin(idleTime / 500) * float);
     this.picture.setScale(1 + Math.sin(boost * Math.PI) * growth);
-    this.hitEffect?.update(this.toWorld(this.data.hitEffect!.from));
+    this.hitEffect?.update();
   }
 
   /** Where a pixel of the frames is in the world. */

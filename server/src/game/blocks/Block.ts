@@ -85,6 +85,11 @@ export class Block {
     return this.breakable && !this.behaviors.some((behavior) => behavior.staysOnClear);
   }
 
+  /** Whether players can write something on it */
+  get writable(): boolean {
+    return this.behaviors.some((behavior) => behavior.writable);
+  }
+
   /** Whether what the block does lets this player hit it. For all of the rules, see world/access.ts. */
   mayHit(access: TileAccess): boolean {
     return this.behaviors.every((behavior) => behavior.mayHit?.(access) ?? true);

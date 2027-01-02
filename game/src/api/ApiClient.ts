@@ -1,4 +1,5 @@
-import type { ItemStack, ModTools, Permission, Power } from '../net/protocol';
+import type { ItemQuery } from '../mod/AddItemDialog';
+import type { ItemStack, ModItemPage, ModTools, Permission, Power } from '../net/protocol';
 
 export interface Account {
   id: string;
@@ -80,6 +81,7 @@ const MESSAGES: Record<string, string> = {
   WORLD002: 'You are banned from this world for now.',
   WORLD003: 'This player is no longer here.',
   WORLD004: 'This block is no longer here.',
+  WORLD006: "You can't write on this any more.",
   WORLD005: "This didn't work. The player may have left, or the lock may be gone.",
   TRADE001: 'This player is trading already. Try again in a moment.',
   TRADE002: "You can't trade while you are invisible.",
@@ -206,6 +208,14 @@ export class ApiClient {
   /** Null for their own name. Returns all powers. */
   async setAlias(alias: string | null): Promise<Power[]> {
     return this.sendSignedIn('POST', '/mod/name', { alias });
+  }
+
+  /** Some of the items that moderators can add. The `nextCursor` of it gets the ones after. */
+  async findModItems({ search, category, cursor }: ItemQuery): Promise<ModItemPage> {
+    const query = new URLSearchParams({ search });
+    if (category) query.set('category', category);
+    if (cursor !== undefined) query.set('cursor', String(cursor));
+    return this.sendSignedIn('GET', `/mod/items?${query}`);
   }
 
   /** Gives one of MOD_ITEMS. Returns all items of the player. */

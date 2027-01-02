@@ -39,6 +39,7 @@ Everything is under `/api/v1` and answers with `{ status, message, userMessage, 
 | 🔒 `GET /mod` | | `powers` that the player's role gives, and their `inventory` and `gems`. All empty without a role |
 | 🔒 `POST /mod/power` | `key`, `active` | all `powers` |
 | 🔒 `POST /mod/name` | `alias`, or null for their own name | all `powers` |
+| 🔒 `GET /mod/items` | in the address: `search`, `category`, `cursor` | a page of `items` that moderators can add, and the `nextCursor` to ask for the one after it, or null |
 | 🔒 `POST /mod/item` | `itemId` | all items of the player |
 | 🔒 `POST /mod/gems` | `amount` | how many `gems` the player has now |
 
@@ -83,7 +84,7 @@ The live part of the server is in `src/realtime`, and the rules of the world in 
 
 The small, medium and big lock make only a part of a world someone's own. Their `size` is in the block data: how many tiles wide the square is, and squared, the most tiles they can cover. Everything about them is in [`src/realtime/AreaLocks.ts`](src/realtime/AreaLocks.ts), which tiles they cover in [`src/game/world/lockArea.ts`](src/game/world/lockArea.ts), and they are saved in `worlds.area_locks`. Two locks never cover the same tile: the first one keeps it.
 
-- **Who may build there:** who placed the lock, everyone they gave access (`changeAreaLock`), and the owner of the world and co-admins. Inside, those can do all that someone can in their own world, like locking an entrance.
+- **Who may build there:** who placed the lock, everyone they gave access (`changeAreaLock`), and the owner of the world. Not its co-admins, unless they were given access. Inside, those can do all that someone can in their own world, like locking an entrance.
 - **The lock itself:** only who placed it can break it or change it, so not the owner of the world either. Moderators with `buildAnywhere` can break it.
 - **Its shape:** a square at first. With `blocks` it is the lock and the blocks and walls connected to it, nearest first. That is how it is at that moment: after building more, the player has to ask for it again.
 - **With a world lock:** in a world that is someone's own, only the owner can place area locks, not co-admins. Moderators with `buildAnywhere` can too. A world lock can't be placed while others have an area lock in the world.
@@ -93,6 +94,10 @@ The rest of the code only asks what a player may do at a tile (`TileAccess` in `
 ### Gems and the shop
 
 Players pay with gems (`accounts.gems`) in the shop, which is in the menu of a world. What it sells is in [`src/game/shop/offers.ts`](src/game/shop/offers.ts), also on both sides: an item, how many at a time, and the price. Another offer only needs an entry there. The server takes the gems and gives the items in one go (`PlayerInventory.buy`), or neither. The shop also shows packs of gems (`GEM_PACKS` in the game), which can't be bought yet: there is no way to pay. For now only moderators with `addGems` can get any.
+
+### Signs
+
+A block with the `sign` behavior can be written on with the wrench, by everyone who may build where it is (`write`). The game shows the text to a player standing in front of it. Texts are in `worlds.signs`, have at most 120 characters, and are gone when the block breaks: see [`src/realtime/Signs.ts`](src/realtime/Signs.ts).
 
 ### New blocks and items
 

@@ -20,9 +20,9 @@ export function getTileAccess(
   othersHaveLocks: boolean
 ): TileAccess {
   if (!lock) return { ...world, world, covered: false, othersHaveLocks };
-  // The owner of the world and co-admins can build everywhere in it
-  const isMember = world.owner !== null && world.role !== 'visitor';
-  const role = lock.role === 'visitor' && isMember ? 'builder' : lock.role;
+  // The owner of the world can build everywhere in it. Co-admins only where they were given access, like anyone else
+  const isWorldOwner = world.owner !== null && world.role === 'owner';
+  const role = lock.role === 'visitor' && isWorldOwner ? 'builder' : lock.role;
   return { owner: lock.owner, role, world, covered: true, othersHaveLocks };
 }
 

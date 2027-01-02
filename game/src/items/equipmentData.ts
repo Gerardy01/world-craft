@@ -24,24 +24,51 @@ interface BaseEquipmentData {
   image: string;
 }
 
+/** Little stars that twinkle on what is held, one at a time. */
+export interface SparkleData {
+  /** PNG in the `public` folder: a row of square frames of `size` pixels, from the start of a twinkle to its end. */
+  image: string;
+  size: number;
+  frames: number;
+  /** How long each frame shows, in ms. */
+  frameTime: number;
+  /** Time between two twinkles, in ms. */
+  pause: number;
+  /** The pixels of the held image that they are on, in turn. */
+  points: { x: number; y: number }[];
+}
+
 /** Something to hold, drawn for a player facing right. */
 export interface HeldEquipmentData extends BaseEquipmentData {
   slot: 'hand';
   /** The pixel of the image that the player holds on to. */
   grip: { x: number; y: number };
+  sparkle?: SparkleData;
+  hitEffect?: HitEffectData;
 }
 
 /** How something on the back moves: like wings, or hanging down and blown by the wind. See BACK_MOTIONS. */
 export type BackMotion = 'flap' | 'hang';
 
-/** What an overlay shows when the player hits, see hitEffects.ts. A 'stream' goes to what they hit, like breathing fire. */
-export interface HitEffectData {
-  type: 'stream';
-  /** PNG in the `public` folder: a row of frames of 16x16, from a fresh puff to one falling apart. */
-  image: string;
-  /** The pixel of the overlay's frames that it comes from. */
-  from: { x: number; y: number };
-}
+/** What an item shows when the player hits, see hitEffects.ts. */
+export type HitEffectData =
+  /** Goes to what they hit, like breathing fire. */
+  | {
+      type: 'stream';
+      /** PNG in the `public` folder: a row of frames of 16x16, from a fresh puff to one falling apart. */
+      image: string;
+      /** The pixel of the overlay's frames, or of the held image, that it comes from. */
+      from: { x: number; y: number };
+    }
+  /** Flies off what they hit. */
+  | {
+      type: 'sparks';
+      /** PNG in the `public` folder: a row of square frames of `size` pixels, that a spark goes through. */
+      image: string;
+      size: number;
+      /** How many for each hit. */
+      count: number;
+    };
 
 /** A moving picture in front of a player, drawn for one facing right. */
 export interface OverlayData {
@@ -331,5 +358,27 @@ export const EQUIPMENT_DATA = {
     image: 'items/anubis-mask.png',
     // It covers the whole head
     hidesHairAbove: 21,
+  },
+  goldenPickaxe: {
+    id: 1028,
+    name: 'golden pickaxe',
+    slot: 'hand',
+    bonus: { hitPower: 0.4 },
+    image: 'items/golden-pickaxe.png',
+    grip: { x: 4, y: 11 },
+    sparkle: {
+      image: 'effects/gold-sparkle.png',
+      size: 5,
+      frames: 4,
+      frameTime: 100,
+      pause: 250,
+      points: [
+        { x: 7, y: 0 },
+        { x: 14, y: 8 },
+        { x: 13, y: 2 },
+        { x: 3, y: 12 },
+      ],
+    },
+    hitEffect: { type: 'sparks', image: 'effects/gold-sparks.png', size: 5, count: 9 },
   },
 } satisfies Record<string, EquipmentData>;

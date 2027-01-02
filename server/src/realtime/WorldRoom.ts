@@ -28,6 +28,7 @@ import { getReach, isInArea, overlapsTile } from '@/game/world/reach';
 import { World } from '@/game/world/World';
 import { type AreaLock, AreaLocks, getLockRole, toLockInfo } from '@/realtime/AreaLocks';
 import { type TradeParty, Trades } from '@/realtime/Trades';
+import { Signs } from '@/realtime/Signs';
 import { MovementLimit, TokenBucket } from '@/realtime/limits';
 import { type Ban, getAccess, getActiveBans, type Member, NO_OWNER, type WorldOwnership } from '@/realtime/WorldOwnership';
 import type { PlayerInventory } from '@/realtime/PlayerInventory';
@@ -75,6 +76,7 @@ export class WorldRoom {
   private world: World;
   private items: DroppedItems;
   private areaLocks: AreaLocks;
+  private signs: Signs;
   private players = new Map<number, RoomPlayer>();
   private nextPlayerId = 1;
   /** Players to tell the others about, see `sendMoves` */
@@ -91,6 +93,10 @@ export class WorldRoom {
     this.world = World.fromData(data);
     this.items = new DroppedItems(data.droppedItems);
     this.areaLocks = new AreaLocks(this.world, areaLocks, (x, y) => this.announceLock(x, y));
+    this.signs = new Signs(this.world, data.signs, (sign) => {
+      this.dirty = true;
+      this.broadcast((other) => other.emit('sign', sign));
+    });
   }
 
   get name(): string {
@@ -112,7 +118,8 @@ export class WorldRoom {
   /** The world as it is now */
   getData(): WorldData {
     const { name, width, height, spawn } = this.data;
-    return { name, width, height, spawn, ...this.world.getLayers(), droppedItems: [...this.items.all] };
+    const droppedItems = [...this.items.all];
+    return { name, width, height, spawn, ...this.world.getLayers(), droppedItems, signs: this.signs.all };
   }
 
   join(
@@ -246,6 +253,7 @@ export class WorldRoom {
       release: () => this.setOwners(NO_OWNER),
       claimArea: (size) => this.areaLocks.add(x, y, size, { id: accountId, name }),
       releaseArea: () => this.areaLocks.remove(x, y),
+      erase: () => this.signs.write({ x, y, text: '' }),
     };
   }
 
@@ -330,6 +338,7 @@ export class WorldRoom {
     if (!player.powers.has('clearWorld') || !player.changes.take()) return false;
     this.world.clear();
     this.items.clear();
+    this.signs.tidyUp();
     this.dirty = true;
     this.broadcast((other) => other.emit('worldCleared'));
     return true;
@@ -382,6 +391,14 @@ export class WorldRoom {
     this.dirty = true;
     const tile = this.world.getTile(x, y);
     this.broadcast((other) => other.emit('blockLocked', tile));
+    return true;
+  }
+
+  /** Returns false if this player can't do that, or there is nothing to write on */
+  write(player: RoomPlayer, x: number, y: number, text: string): boolean {
+    const mayWrite = this.world.getBlock(x, y)?.writable && this.getAccessAt(player, x, y).role !== 'visitor';
+    if (!mayWrite || !player.changes.take()) return false;
+    this.signs.write({ x, y, text });
     return true;
   }
 

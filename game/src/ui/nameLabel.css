@@ -31,11 +31,11 @@
   position: absolute;
   top: calc(100% + 5px * var(--zoom, 1));
   left: calc(50% + 10px * var(--zoom, 1));
-  padding: 1px 6px 2px;
-  border-radius: 8px;
+  padding: 2px 9px 4px;
+  border-radius: 12px;
   background: #fff;
   color: #1c2433;
-  font: bold 11px/13px system-ui, sans-serif;
+  font: bold 16px/18px system-ui, sans-serif;
   text-shadow: none;
   /* It is only a hint, and not to draw the eye */
   opacity: 0.55;
@@ -83,6 +83,21 @@
   border: 6px solid transparent;
   border-top-color: #fff;
   border-bottom-width: 0;
+}
+
+/* Above what the player says themselves, and made of wood */
+.sign-bubble {
+  max-width: min(260px, 70vw);
+  border: 2px solid #6b3f1c;
+  border-radius: 6px;
+  background: #f6e3bd;
+  color: #3b2412;
+  font-weight: bold;
+}
+
+.sign-bubble[hidden],
+.sign-bubble:last-child::after {
+  display: none;
 }
 
 @keyframes speech-bubble {

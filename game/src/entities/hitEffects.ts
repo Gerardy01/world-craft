@@ -14,8 +14,8 @@ export interface Point {
 export interface HitEffect {
   /** The player hits at `target`. */
   start(target: Point): void;
-  /** Call every frame, with where on the item it comes from. */
-  update(from: Point): void;
+  /** Call every frame. */
+  update(): void;
   destroy(): void;
 }
 
@@ -33,6 +33,22 @@ const SPREAD = 6;
 const BURST_COUNT = 6;
 const BURST_TIME = 320;
 
+/** Sparks leave the target this long after the hit, when the hand gets there, in ms. */
+const SPARKS_DELAY = 80;
+/** How long they last, in ms. */
+const SPARKS_TIME = 420;
+
+/** Where a pixel of the item is in the world. */
+export type ToWorld = (pixel: Point) => Point;
+
+type DataOf<Type extends HitEffectData['type']> = Extract<HitEffectData, { type: Type }>;
+
+/** An animation of all frames of an image, that takes this long. Shared by everyone who shows it. */
+function createAnimation(scene: Phaser.Scene, image: string, duration: number): void {
+  if (scene.anims.exists(image)) return;
+  scene.anims.create({ key: image, frames: scene.anims.generateFrameNumbers(image), duration });
+}
+
 /** A stream of puffs to the target, like breathing fire, and some that come off it. */
 class StreamEffect implements HitEffect {
   private readonly scene: Phaser.Scene;
@@ -44,12 +60,12 @@ class StreamEffect implements HitEffect {
   private endsAt = 0;
   private burstAt = Infinity;
 
-  constructor(scene: Phaser.Scene, { image }: HitEffectData) {
+  private readonly getFrom: () => Point;
+
+  constructor(scene: Phaser.Scene, { image, from }: DataOf<'stream'>, toWorld: ToWorld) {
     this.scene = scene;
-    // Every player with this item has the same one.
-    if (!scene.anims.exists(image)) {
-      scene.anims.create({ key: image, frames: scene.anims.generateFrameNumbers(image), duration: FLIGHT_TIME });
-    }
+    this.getFrom = () => toWorld(from);
+    createAnimation(scene, image, FLIGHT_TIME);
     const spread = () => Phaser.Math.Between(-SPREAD, SPREAD);
     this.burst = scene.add.particles(0, 0, image, {
       emitting: false,
@@ -78,8 +94,9 @@ class StreamEffect implements HitEffect {
     this.burstAt = now + FLIGHT_TIME;
   }
 
-  update(from: Point): void {
+  update(): void {
     const { now } = this.scene.time;
+    const from = this.getFrom();
     for (; this.nextPuffAt <= Math.min(now, this.endsAt); this.nextPuffAt += PUFF_GAP) {
       const puff = this.stream.emitParticleAt(from.x, from.y);
       // Those since the last frame are on their way already. Else they would be one clump.
@@ -97,15 +114,58 @@ class StreamEffect implements HitEffect {
   }
 }
 
+/** Little stars that fly off the target in all directions, and fall. */
+class SparksEffect implements HitEffect {
+  private readonly scene: Phaser.Scene;
+  private readonly sparks: Phaser.GameObjects.Particles.ParticleEmitter;
+  private readonly count: number;
+  private target: Point = { x: 0, y: 0 };
+  private burstAt = Infinity;
+
+  constructor(scene: Phaser.Scene, { image, count }: DataOf<'sparks'>) {
+    this.scene = scene;
+    this.count = count;
+    createAnimation(scene, image, SPARKS_TIME);
+    this.sparks = scene.add.particles(0, 0, image, {
+      emitting: false,
+      anim: image,
+      lifespan: { min: SPARKS_TIME * 0.6, max: SPARKS_TIME },
+      speed: { min: 25, max: 80 },
+      gravityY: 130,
+      x: { min: -6, max: 6 },
+      y: { min: -6, max: 6 },
+      scale: { min: 1, max: 1.8 },
+    });
+  }
+
+  start(target: Point): void {
+    this.target = target;
+    this.burstAt = this.scene.time.now + SPARKS_DELAY;
+  }
+
+  update(): void {
+    if (this.scene.time.now < this.burstAt) return;
+    this.burstAt = Infinity;
+    this.sparks.emitParticleAt(this.target.x, this.target.y, this.count);
+  }
+
+  destroy(): void {
+    this.sparks.destroy();
+  }
+}
+
 /** Loads the image of a hit effect. Call from a scene's `preload`. */
-export function loadHitEffect(scene: Phaser.Scene, { image }: HitEffectData): void {
-  scene.load.spritesheet(image, image, { frameWidth: PUFF_SIZE, frameHeight: PUFF_SIZE });
+export function loadHitEffect(scene: Phaser.Scene, data: HitEffectData): void {
+  const size = data.type === 'sparks' ? data.size : PUFF_SIZE;
+  scene.load.spritesheet(data.image, data.image, { frameWidth: size, frameHeight: size });
 }
 
 /** Factory: turns the data of a hit effect into the object that shows it. */
-export function createHitEffect(scene: Phaser.Scene, data: HitEffectData): HitEffect {
+export function createHitEffect(scene: Phaser.Scene, data: HitEffectData, toWorld: ToWorld): HitEffect {
   switch (data.type) {
     case 'stream':
-      return new StreamEffect(scene, data);
+      return new StreamEffect(scene, data, toWorld);
+    case 'sparks':
+      return new SparksEffect(scene, data);
   }
 }

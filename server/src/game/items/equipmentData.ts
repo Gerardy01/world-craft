@@ -57,4 +57,5 @@ export const EQUIPMENT_DATA = {
   paladinBoots: { id: 1025, name: 'paladin boots', slot: 'shoes', bonus: {} },
   anubisAura: { id: 1026, name: 'anubis aura', slot: 'back', bonus: { airJumps: 1 } },
   anubisMask: { id: 1027, name: 'anubis mask', slot: 'hat', bonus: {} },
+  goldenPickaxe: { id: 1028, name: 'golden pickaxe', slot: 'hand', bonus: { hitPower: 0.4 } },
 } satisfies Record<string, EquipmentData>;

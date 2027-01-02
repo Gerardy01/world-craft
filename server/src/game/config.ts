@@ -36,6 +36,9 @@ export const TRADE_SLOTS = 4;
 /** Longest message in the chat, in characters. */
 export const CHAT_MAX_LENGTH = 120;
 
+/** Longest text on a sign, in characters. */
+export const SIGN_MAX_LENGTH = 120;
+
 /** The most of one item a player can carry. */
 export const MAX_ITEM_COUNT = 200;
 

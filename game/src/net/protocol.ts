@@ -23,6 +23,16 @@ export interface WorldData {
   /** Same for the walls behind them. */
   walls: number[];
   droppedItems: DroppedItem[];
+  /** Without those that nothing is written on. */
+  signs: SignText[];
+}
+
+/** What is written on a block that is `writable`. */
+export interface SignText {
+  /** Tile of the block. */
+  x: number;
+  y: number;
+  text: string;
 }
 
 export interface ItemStack {
@@ -110,6 +120,14 @@ export interface ModTools {
   inventory: ItemStack[];
   /** Like `WorldSnapshot.gems`, or 0 without any powers. */
   gems: number;
+}
+
+/** Some of the items that moderators can add to their own: over HTTP too. */
+export interface ModItemPage {
+  /** `count` is how many they get at a time. */
+  items: { itemId: number; count: number }[];
+  /** To ask for the next page with, or null if this is the last one. */
+  nextCursor: number | null;
 }
 
 /** Who a world belongs to, and what that means for this player. */
@@ -290,6 +308,8 @@ export interface ClientEvents {
   ban(playerId: number, done: (ok: boolean) => void): void;
   /** Locks or unlocks a block, see BlockLock. Also for those who may build in the area it is in. */
   lockBlock(x: number, y: number, locked: boolean, done: (ok: boolean) => void): void;
+  /** Changes what is written on a block: also for those who may build where it is. Everyone gets a `sign`. */
+  write(x: number, y: number, text: string, done: (ok: boolean) => void): void;
   /** About the AreaLockInfo at a tile, for who placed it. Others get null. */
   getAreaLock(x: number, y: number, done: (details: AreaLockDetails | null) => void): void;
   /** The answer is how it is afterwards, or null if that was not possible. */
@@ -325,6 +345,8 @@ export interface ServerEvents {
   access(access: WorldAccess): void;
   /** The lock at a tile is new or different, or with null, gone. */
   areaLock(x: number, y: number, lock: AreaLockInfo | null): void;
+  /** What is written on a block now, which may be nothing. */
+  sign(sign: SignText): void;
   /** Any player said something, also this one. It isn't saved anywhere. */
   chat(playerId: number, text: string): void;
   /** The player's own items. */

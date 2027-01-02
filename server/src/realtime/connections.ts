@@ -10,6 +10,7 @@ import type { Visit, WorldServer } from '@/realtime/WorldServer';
 import { AreaLockChangeSchema } from '@/schema/areaLock.schema';
 import { UsernameSchema } from '@/schema/account.schema';
 import { ChatTextSchema } from '@/schema/chat.schema';
+import { SignTextSchema } from '@/schema/sign.schema';
 import { WorldNameSchema } from '@/schema/world.schema';
 
 type LiveServer = Server<ClientEvents, ServerEvents>;
@@ -179,6 +180,12 @@ function handlePlayer(
   socket.on('lockBlock', (x, y, locked, done) => {
     if (!visit || !Number.isInteger(x) || !Number.isInteger(y)) return;
     if (typeof locked === 'boolean' && typeof done === 'function') done(visit.room.lockBlock(visit.player, x, y, locked));
+  });
+
+  socket.on('write', (x, y, text, done) => {
+    if (!visit || !Number.isInteger(x) || !Number.isInteger(y) || typeof done !== 'function') return;
+    const parsed = SignTextSchema.safeParse(text);
+    done(parsed.success && visit.room.write(visit.player, x, y, parsed.data));
   });
 
   socket.on('getAreaLock', (x, y, done) => {

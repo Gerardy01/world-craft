@@ -36,6 +36,8 @@ export class NameLabel {
   /** Holds the bubbles, oldest at the top. */
   private readonly speech = document.createElement('div');
   private readonly status = document.createElement('div');
+  /** What is written where the player stands. */
+  private readonly sign = document.createElement('div');
   /** Oldest first. */
   private readonly bubbles: Bubble[] = [];
   /** Where the bottom centre of the name is, in the world. */
@@ -49,6 +51,9 @@ export class NameLabel {
     this.speech.className = 'speech';
     this.status.className = 'player-status';
     this.status.hidden = true;
+    this.sign.className = 'speech-bubble sign-bubble';
+    this.sign.hidden = true;
+    this.speech.append(this.sign);
     this.element.append(this.text, this.speech, this.status);
     if (onWrench) {
       this.wrench = createWrenchButton(tag.name, onWrench);
@@ -82,10 +87,7 @@ export class NameLabel {
     element.className = 'speech-bubble';
     element.textContent = message;
     this.speech.append(element);
-    // In front of the names and bubbles of the others
-    const labels = document.querySelectorAll('.name-label');
-    const last = labels[labels.length - 1];
-    if (last !== this.element) last.after(this.element);
+    this.bringToFront();
 
     const now = performance.now();
     const time = BUBBLE_TIME + message.length * BUBBLE_TIME_PER_LETTER;
@@ -98,6 +100,21 @@ export class NameLabel {
     }, endsAt - now);
     this.bubbles.push(bubble);
     if (this.bubbles.length > MAX_BUBBLES) this.removeOldestBubble();
+  }
+
+  /** Shows what is written where the player stands, for as long as they do. Nothing if that is empty. */
+  showSign(text: string): void {
+    if (this.sign.textContent === text) return;
+    this.sign.textContent = text;
+    this.sign.hidden = !text;
+    if (text) this.bringToFront();
+  }
+
+  /** In front of the names and bubbles of the others. */
+  private bringToFront(): void {
+    const labels = document.querySelectorAll('.name-label');
+    const last = labels[labels.length - 1];
+    if (last !== this.element) last.after(this.element);
   }
 
   private removeOldestBubble(): void {
@@ -132,7 +149,8 @@ export class NameLabel {
     this.element.style.transform = `translate(${left}px, ${top}px) translate(-50%, -100%)`;
     // On the screen, as long as the player is
     if (left < 0 || left > window.innerWidth) return;
-    for (const { element, width } of this.bubbles) {
+    const shown = this.sign.hidden ? [] : [{ element: this.sign, width: this.sign.offsetWidth }];
+    for (const { element, width } of [...this.bubbles, ...shown]) {
       const room = width / 2 + BUBBLE_MARGIN;
       const shift = Math.max(Math.min(left, window.innerWidth - room), room) - left;
       element.style.setProperty('--shift', `${shift}px`);

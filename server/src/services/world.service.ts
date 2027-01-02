@@ -35,12 +35,12 @@ export class WorldService implements IWorldService {
     if (!world) throw new Error(`World ${name} could not be created`);
 
     const { id, width, height, spawn_x, spawn_y, blocks, walls, dropped_items } = world;
-    const { admin, sub_admin_ids, bans, area_locks } = world;
+    const { admin, sub_admin_ids, bans, area_locks, signs } = world;
     const coAdmins = admin ? await this.accountRepository.findNames(sub_admin_ids) : [];
     const spawn = { x: spawn_x, y: spawn_y };
     return {
       id,
-      data: { name, width, height, spawn, blocks, walls, droppedItems: dropped_items },
+      data: { name, width, height, spawn, blocks, walls, droppedItems: dropped_items, signs },
       // Without an admin, like after their account was deleted, the rest no longer means anything
       ownership: admin
         ? { admin: toMember(admin), coAdmins: coAdmins.map(toMember), bans }

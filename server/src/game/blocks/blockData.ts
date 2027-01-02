@@ -56,4 +56,11 @@ export const BLOCK_DATA = {
     behaviors: [{ type: 'areaLock', size: 11 }],
     drop: { mode: 'inventory' },
   },
+  woodBlock: { id: 14, name: 'wood block', hitPoints: 5 },
+  woodBackground: { id: 15, name: 'wood background', hitPoints: 4, layer: 'wall' },
+  sign: { id: 16, name: 'sign', hitPoints: 3, solid: false, behaviors: [{ type: 'sign' }] },
+  brickBlock: { id: 17, name: 'brick block', hitPoints: 8 },
+  brickWall: { id: 18, name: 'brick wall', hitPoints: 5, layer: 'wall' },
+  stoneBrick: { id: 19, name: 'stone brick', hitPoints: 9 },
+  stoneWall: { id: 20, name: 'stone wall', hitPoints: 6, layer: 'wall' },
 } satisfies Record<string, BlockData>;
