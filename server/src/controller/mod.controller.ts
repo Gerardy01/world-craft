@@ -20,6 +20,10 @@ class ModController {
   static async addItem(req: Request, res: Response) {
     return await respond(res, 'Item added', worldServer.addItemAnywhere(req.user!.accountId, req.body.itemId));
   }
+
+  static async addGems(req: Request, res: Response) {
+    return await respond(res, 'Gems added', worldServer.addGemsAnywhere(req.user!.accountId, req.body.amount));
+  }
 }
 
 /** Undefined means that the player may not do this */

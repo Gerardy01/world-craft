@@ -1,0 +1,123 @@
+/* As large as the screen allows, and the same whatever is in it */
+.friend-dialog:has(.shop-grid) {
+  --margin-x: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --margin-y: max(12px, env(safe-area-inset-top), env(safe-area-inset-bottom));
+  width: min(720px, calc(100vw - 2 * var(--margin-x)));
+  height: min(720px, calc(100dvh - 2 * var(--margin-y)));
+  /* Browsers keep a dialog narrower than that by themselves */
+  max-width: none;
+  max-height: none;
+}
+
+/* Only the boxes scroll, below the tabs */
+.friend-dialog:has(.shop-grid) .friend-content {
+  flex: 1;
+  overflow: hidden;
+}
+
+.friend-content > .shop-grid {
+  flex: 1;
+  min-height: 0;
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.shop-balance {
+  text-align: center;
+}
+
+.shop-balance .gem-amount {
+  vertical-align: bottom;
+}
+
+.shop-tabs,
+.shop-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.friend-dialog .shop-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 42px;
+}
+
+.friend-dialog .shop-tabs button[aria-pressed='true'] {
+  border-color: #ffd23f;
+  color: #ffd23f;
+}
+
+.shop-tabs canvas,
+.shop-tabs .gem-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.shop-tabs canvas,
+.shop-box canvas {
+  image-rendering: pixelated;
+}
+
+/* Also for the ones that are a button */
+.shop-box,
+.friend-dialog button.shop-box {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: auto;
+  min-width: 0;
+  padding: 12px 8px 8px;
+  border: 2px solid rgb(255 255 255 / 0.3);
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.35);
+}
+
+.shop-box > canvas,
+.shop-box > .gem-icon {
+  width: 48px;
+  height: 48px;
+}
+
+.shop-name {
+  font-weight: bold;
+  text-align: center;
+  text-transform: capitalize;
+}
+
+.friend-dialog .shop-box .friend-main {
+  width: 100%;
+  height: 40px;
+  margin-top: 4px;
+}
+
+/* On its side, a phone has little height */
+@media (max-height: 480px) {
+  .friend-dialog:has(.shop-grid) {
+    gap: 8px;
+    padding: 10px 16px;
+  }
+
+  .friend-dialog:has(.shop-grid) > button,
+  .friend-dialog .shop-tabs button {
+    height: 38px;
+  }
+
+  .shop-box,
+  .friend-dialog button.shop-box {
+    gap: 2px;
+    padding: 6px;
+  }
+
+  .shop-box > canvas,
+  .shop-box > .gem-icon {
+    width: 32px;
+    height: 32px;
+  }
+}

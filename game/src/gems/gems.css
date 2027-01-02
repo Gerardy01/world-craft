@@ -1,0 +1,58 @@
+.gem-amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: bold;
+}
+
+/* Sizes that the pixels of the image fit in */
+.gem-icon {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+/* In the column of round buttons: below all of them, also a moderator's */
+.hud-column > .gem-counter {
+  order: 2;
+  position: relative;
+  height: var(--gem-counter);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: 20px/1 system-ui, sans-serif;
+  /* Readable in front of anything */
+  text-shadow: 0 0 2px #000, 0 1px 2px #000;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.gem-counter .gem-icon {
+  width: 24px;
+  height: 24px;
+}
+
+/* A bit more room for fingers than it looks */
+.gem-counter::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--gap) / -2) -8px;
+}
+
+/* No room below each other for a moderator, who has one more button: then beside the last one */
+@media (max-height: 340px) {
+  .hud-column:has(.mod-button:not([hidden])) {
+    --gem-counter: 0px;
+  }
+
+  .hud-column:has(.mod-button:not([hidden])) > .gem-counter {
+    position: absolute;
+    right: calc(100% + 8px);
+    bottom: 0;
+    height: 28px;
+  }
+}

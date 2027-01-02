@@ -1,5 +1,5 @@
 import { PERMISSIONS } from '@/config/permissions';
-import { MOD_ITEMS } from '@/game/items/modItems';
+import { MOD_GEMS, MOD_ITEMS } from '@/game/items/modItems';
 import type { Permission, Power } from '@/game/protocol';
 import type { PlayerStats } from '@/game/items/stats';
 import type { PlayerInventory } from '@/realtime/PlayerInventory';
@@ -68,5 +68,12 @@ export function addModItem(powers: PlayerPowers, inventory: PlayerInventory, ite
   const item = MOD_ITEMS.find((other) => other.itemId === itemId);
   if (!item || !powers.has('addItem')) return false;
   inventory.add(itemId, item.count);
+  return true;
+}
+
+/** Like `addModItem`, for one of MOD_GEMS */
+export function addModGems(powers: PlayerPowers, inventory: PlayerInventory, amount: number): boolean {
+  if (!MOD_GEMS.includes(amount) || !powers.has('addGems')) return false;
+  inventory.addGems(amount);
   return true;
 }

@@ -11,6 +11,9 @@ export const MOD_ITEMS: readonly { itemId: number; count: number }[] = [
   ...ALL_BLOCKS.filter(({ breakable, isItem }) => breakable && isItem).map(({ id }) => ({ itemId: id, count: 10 })),
 ];
 
+/** How many gems moderators can add to their own at a time. */
+export const MOD_GEMS: readonly number[] = [100, 1000, 10000];
+
 /** For finding them, in this order. */
 export const ITEM_CATEGORIES = [
   'Blocks', 'Walls', 'Hand', 'Hats', 'Hair', 'Face', 'Neck', 'Clothes', 'Pants', 'Shoes', 'Back',

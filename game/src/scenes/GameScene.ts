@@ -35,11 +35,13 @@ import { Friends } from '../friends/Friends';
 import { FriendsMenu } from '../friends/FriendsMenu';
 import { LockDialog } from '../friends/LockDialog';
 import { PlayerDialog } from '../friends/PlayerDialog';
+import { GemCounter } from '../gems/GemCounter';
 import { HitSmoke, loadHitSmoke } from '../HitSmoke';
 import { HitWind, loadHitWind } from '../HitWind';
 import { Inventory } from '../inventory/Inventory';
 import { LockedAreas } from '../LockedAreas';
 import type { WorldConnection, WorldEvents } from '../net/WorldConnection';
+import { AddGemsDialog } from '../mod/AddGemsDialog';
 import { AddItemDialog } from '../mod/AddItemDialog';
 import { ChangeNameDialog } from '../mod/ChangeNameDialog';
 import { ClearWorldDialog } from '../mod/ClearWorldDialog';
@@ -52,6 +54,7 @@ import { RemotePlayers } from '../RemotePlayers';
 import { loadSounds, Sounds } from '../Sounds';
 import { createItemIcon, createTileset, loadBlockImages } from '../textures';
 import { TileInput, type Tile } from '../TileInput';
+import { ShopDialog } from '../shop/ShopDialog';
 import { TradedItemSprites } from '../TradedItemSprites';
 import { Trading } from '../trade/Trading';
 import { ConnectionNotice } from '../ui/ConnectionNotice';
@@ -135,6 +138,11 @@ export class GameScene extends Phaser.Scene {
   private sounds!: Sounds;
   private inventoryPanel!: InventoryPanel;
   private inventory!: Inventory;
+  /** How many the player has. */
+  private gems = 0;
+  private gemCounter!: GemCounter;
+  /** Open, or already closed. */
+  private shopDialog?: ShopDialog;
   /** Asking how many to drop or trash, or already closed. */
   private itemDialog?: ItemDialog;
   private droppedItems: DroppedItems;
@@ -152,6 +160,7 @@ export class GameScene extends Phaser.Scene {
   private zoom!: CameraZoom;
   /** Open, or already closed. */
   private addItemDialog?: AddItemDialog;
+  private addGemsDialog?: AddGemsDialog;
   private changeNameDialog?: ChangeNameDialog;
   private clearWorldDialog?: ClearWorldDialog;
   /** About another player, or already closed. */
@@ -312,15 +321,18 @@ export class GameScene extends Phaser.Scene {
         this.tileInput.cancel();
         this.itemDialog?.close();
         this.playerDialog?.close();
+        this.shopDialog?.close();
       },
     });
     this.inventory = new Inventory((stacks) => {
       this.inventoryPanel.update(stacks);
       this.character.setEquipped(this.inventory.equipped);
       this.itemDialog?.update();
+      this.shopDialog?.update();
       this.trading.updateItems();
     });
     const hudColumn = createHudColumn();
+    this.gemCounter = new GemCounter(hudColumn, () => this.openShop());
     this.modMenu = new ModMenu(
       this.powers,
       {
@@ -334,6 +346,7 @@ export class GameScene extends Phaser.Scene {
         },
         open: {
           addItem: () => this.openAddItem(),
+          addGems: () => this.openAddGems(),
           changeName: () => this.openChangeName(),
           clearWorld: () => this.openClearWorld(),
         },
@@ -344,6 +357,7 @@ export class GameScene extends Phaser.Scene {
     this.toast = new Toast();
     const fullscreenButton = new FullscreenButton(hudColumn);
     const menu = new GameMenu(this.snapshot.world.name, {
+      onShop: () => this.openShop(),
       onRespawn: () => {
         if (this.online && !this.respawning) this.die();
       },
@@ -358,7 +372,9 @@ export class GameScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       friendsMenu.destroy();
       this.modMenu.destroy();
+      this.shopDialog?.close();
       this.addItemDialog?.close();
+      this.addGemsDialog?.close();
       this.changeNameDialog?.close();
       this.clearWorldDialog?.close();
       this.playerDialog?.close();
@@ -464,6 +480,7 @@ export class GameScene extends Phaser.Scene {
     this.zoom.setLimited(!this.powers.has('zoomOut'));
     this.modMenu.update();
     if (!this.powers.has('addItem')) this.addItemDialog?.close();
+    if (!this.powers.has('addGems')) this.addGemsDialog?.close();
     // The server ended it: nobody can trade with someone they can't see.
     if (this.powers.has('invisible')) this.trading.close();
     // Also tells that they joined, on entering
@@ -523,6 +540,31 @@ export class GameScene extends Phaser.Scene {
   private openClearWorld(): void {
     this.clearWorldDialog?.close();
     this.clearWorldDialog = new ClearWorldDialog(this.snapshot.world.name, () => this.connection.clearWorld());
+  }
+
+  private openShop(): void {
+    this.shopDialog?.close();
+    this.shopDialog = new ShopDialog({
+      createIcon: (itemId) => createItemIcon(this, itemId),
+      getCount: (itemId) => this.inventory.count(itemId),
+      getGems: () => this.gems,
+      onBuy: async (offerId) => {
+        await this.connection.buy(offerId);
+        this.sounds.play('pickup');
+      },
+    });
+  }
+
+  private showGems(gems: number): void {
+    this.gems = gems;
+    this.gemCounter.show(gems);
+    this.shopDialog?.update();
+    this.addGemsDialog?.update(gems);
+  }
+
+  private openAddGems(): void {
+    this.addGemsDialog?.close();
+    this.addGemsDialog = new AddGemsDialog(this.gems, (amount) => this.connection.addGems(amount));
   }
 
   private openAddItem(): void {
@@ -972,6 +1014,7 @@ export class GameScene extends Phaser.Scene {
         } else this.remotePlayers.say(id, text);
       },
       inventory: (stacks) => this.inventory.update(stacks),
+      gems: (gems) => this.showGems(gems),
       tradeAsked: (tradeId, id) => {
         this.trading.ask(tradeId, id);
         this.sounds.play('pickup');
@@ -1081,7 +1124,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Makes everything as it is on the server, except where the player is. */
-  private showSnapshot({ world, damaged, you, players, inventory, access, areaLocks, powers }: WorldSnapshot): void {
+  private showSnapshot(snapshot: WorldSnapshot): void {
+    const { world, damaged, you, players, inventory, gems, access, areaLocks, powers } = snapshot;
     world.blocks.forEach((blockId, index) => {
       const x = index % world.width;
       const y = Math.floor(index / world.width);
@@ -1094,6 +1138,7 @@ export class GameScene extends Phaser.Scene {
     this.droppedItems = new DroppedItems(world.droppedItems);
     this.droppedSprites.clear();
     this.inventory.reset(inventory);
+    this.showGems(gems);
     this.powers.reset(powers);
     this.playerId = you.id;
     this.showOwnTag(you);

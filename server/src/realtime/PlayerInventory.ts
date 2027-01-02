@@ -1,9 +1,10 @@
-import { MAX_ITEM_COUNT } from '@/game/config';
+import { MAX_GEMS, MAX_ITEM_COUNT } from '@/game/config';
 import { getEquipment, getStats } from '@/game/items/items';
 import type { PlayerStats } from '@/game/items/stats';
 import type { ItemStack } from '@/game/protocol';
+import type { ShopOffer } from '@/game/shop/offers';
 
-/** What a player carries. */
+/** What a player carries, and their gems. */
 export class PlayerInventory {
   /** Whether there are changes to save */
   dirty = false;
@@ -12,8 +13,13 @@ export class PlayerInventory {
 
   constructor(
     readonly accountId: string,
-    private items: ItemStack[]
+    private items: ItemStack[],
+    private gemCount: number
   ) {}
+
+  get gems(): number {
+    return this.gemCount;
+  }
 
   get stacks(): ItemStack[] {
     return this.items.map((stack) => ({ ...stack }));
@@ -57,6 +63,21 @@ export class PlayerInventory {
     else this.items.push({ itemId, count: added, equipped: false });
     this.dirty = true;
     return added;
+  }
+
+  /** As many as there is room for */
+  addGems(amount: number): void {
+    this.gemCount = Math.min(this.gemCount + amount, MAX_GEMS);
+    this.dirty = true;
+  }
+
+  /** Returns a code of what is wrong, changing nothing, or null */
+  buy({ itemId, count, price }: ShopOffer): string | null {
+    if (this.gemCount < price) return 'SHOP001';
+    if (this.count(itemId) + count > MAX_ITEM_COUNT) return 'SHOP002';
+    this.gemCount -= price;
+    this.add(itemId, count);
+    return null;
   }
 
   /** Returns false, changing nothing, if there are not enough items */

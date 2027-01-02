@@ -41,6 +41,7 @@ const FORWARDED = [
   'areaLock',
   'chat',
   'inventory',
+  'gems',
   'tradeAsked',
   'trade',
   'tradeEnded',
@@ -197,6 +198,17 @@ export class WorldConnection {
   async trade(playerId: number): Promise<void> {
     const problem = await this.ask((socket) => socket.emitWithAck('trade', playerId));
     if (problem) throw ApiError.fromCode(problem);
+  }
+
+  /** Buys one of SHOP_OFFERS. The player has it by the time this is done. */
+  async buy(offerId: string): Promise<void> {
+    const problem = await this.ask((socket) => socket.emitWithAck('buy', offerId));
+    if (problem) throw ApiError.fromCode(problem);
+  }
+
+  /** Gives one of MOD_GEMS. */
+  async addGems(amount: number): Promise<void> {
+    if (!(await this.ask((socket) => socket.emitWithAck('addGems', amount)))) throw ApiError.fromCode('MOD001');
   }
 
   async kill(playerId: number): Promise<void> {

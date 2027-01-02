@@ -5,11 +5,12 @@ import { openModal } from './modal';
 const ICON = '<path d="M3 5h18v3H3zM3 10.5h18v3H3zM3 16h18v3H3z"/>';
 
 interface GameMenuActions {
+  onShop: () => void;
   onRespawn: () => void;
   onExit: () => void;
 }
 
-/** Button (top left) that opens a menu to respawn or to leave the world. It also tells which world this is. */
+/** Button (top left) that opens a menu for the shop, to respawn or to leave the world. It also tells which world this is. */
 export class GameMenu {
   private readonly worldName: string;
   private readonly actions: GameMenuActions;
@@ -56,10 +57,17 @@ export class GameMenu {
     const world = document.createElement('p');
     world.append('World: ', document.createElement('b'));
     world.lastElementChild!.textContent = this.worldName;
-    const { onRespawn, onExit } = this.actions;
+    const { onShop, onRespawn, onExit } = this.actions;
     const back = this.createItem('Back', () => {});
     back.className = 'game-menu-back';
-    dialog.append(heading, world, this.createItem('Respawn', onRespawn), this.createItem('Exit world', onExit), back);
+    dialog.append(
+      heading,
+      world,
+      this.createItem('Shop', onShop),
+      this.createItem('Respawn', onRespawn),
+      this.createItem('Exit world', onExit),
+      back,
+    );
     signal.addEventListener('abort', () => dialog.remove());
     this.parent.append(dialog);
     openModal(dialog, () => this.close(), signal);

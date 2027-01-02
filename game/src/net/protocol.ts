@@ -75,6 +75,7 @@ export interface PlayerInfo extends PlayerPosition, PlayerTag {
 /** What a role can allow. The server has the details of each in config/permissions.json. */
 export type Permission =
   | 'addItem'
+  | 'addGems'
   | 'changeName'
   | 'clearWorld'
   | 'moveAnywhere'
@@ -107,6 +108,8 @@ export interface ModTools {
   powers: Power[];
   /** Empty without any powers. */
   inventory: ItemStack[];
+  /** Like `WorldSnapshot.gems`, or 0 without any powers. */
+  gems: number;
 }
 
 /** Who a world belongs to, and what that means for this player. */
@@ -160,6 +163,8 @@ export interface WorldSnapshot {
   /** The others. */
   players: PlayerInfo[];
   inventory: ItemStack[];
+  /** How many the player has, to pay with in the shop. */
+  gems: number;
   access: WorldAccess;
   areaLocks: AreaLockInfo[];
   /** Empty for most players. */
@@ -261,8 +266,12 @@ export interface ClientEvents {
   acceptTrade(version: number): void;
   /** Stops a trade, or declines it. */
   leaveTrade(tradeId: number): void;
-  /** Gives one of MOD_ITEMS. This and the next one are only for those with the permission. The answer is an `inventory`. */
+  /** Buys one of SHOP_OFFERS, by its id. The answer is a code of what is wrong, or null after an `inventory` and `gems`. */
+  buy(offerId: string, done: (problem: string | null) => void): void;
+  /** Gives one of MOD_ITEMS. This and the next ones are only for those with the permission. The answer is an `inventory`. */
   addItem(itemId: number): void;
+  /** Gives one of MOD_GEMS. The answer is whether that was possible, after a `gems`. */
+  addGems(amount: number, done: (ok: boolean) => void): void;
   /** Switches a power on or off. The answer is whether that was possible. */
   setPower(key: Permission, active: boolean, done: (ok: boolean) => void): void;
   /** Shows the player to others under another name, or with null, their own. The answer is whether that was possible. */
@@ -320,6 +329,8 @@ export interface ServerEvents {
   chat(playerId: number, text: string): void;
   /** The player's own items. */
   inventory(stacks: ItemStack[]): void;
+  /** How many gems the player has now. */
+  gems(gems: number): void;
   /** Another player wants to trade. Ends with a `trade` after agreeing, or with `tradeEnded`. */
   tradeAsked(tradeId: number, playerId: number): void;
   /** The player's trade as it is now. */

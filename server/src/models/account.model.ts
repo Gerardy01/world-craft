@@ -9,6 +9,8 @@ class Account extends Model {
   declare public password: string;
   /** Null for normal players */
   declare public role_id: number | null;
+  /** What the player pays with in the shop */
+  declare public gems: number;
   declare public readonly created_at: Date;
   declare public readonly updated_at: Date;
 }
@@ -20,6 +22,7 @@ Account.init(
     email: { type: DataTypes.STRING(255), allowNull: false },
     password: { type: DataTypes.STRING(255), allowNull: false },
     role_id: { type: DataTypes.INTEGER, allowNull: true },
+    gems: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   },
   { sequelize, modelName: 'Account', tableName: 'accounts' }
 );

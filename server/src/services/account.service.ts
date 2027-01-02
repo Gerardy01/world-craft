@@ -14,6 +14,8 @@ export interface IAccountService {
   checkCredentials(identifier: string, password: string): Promise<AccountReturn>;
   updateUsername(id: string, username: string): Promise<AccountReturn>;
   updatePassword(id: string, password: string): Promise<void>;
+  /** As last saved: while the account is in use, the WorldServer knows better */
+  getGems(id: string): Promise<number>;
 }
 
 export class AccountService implements IAccountService {
@@ -68,6 +70,10 @@ export class AccountService implements IAccountService {
   async updatePassword(id: string, password: string): Promise<void> {
     const account = await this.findAccount(id);
     await this.accountRepository.updatePassword(account, await this.hashProvider.hashString(password));
+  }
+
+  async getGems(id: string): Promise<number> {
+    return (await this.findAccount(id)).gems;
   }
 
   private async findAccount(id: string): Promise<Account> {

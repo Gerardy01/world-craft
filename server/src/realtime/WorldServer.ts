@@ -3,8 +3,9 @@ import type { RoleReturn } from '@/interfaces/IRole';
 import { TokenBucket } from '@/realtime/limits';
 import { LoadingCache } from '@/realtime/LoadingCache';
 import { PlayerInventory } from '@/realtime/PlayerInventory';
-import { addModItem, PlayerPowers } from '@/realtime/PlayerPowers';
+import { addModGems, addModItem, PlayerPowers } from '@/realtime/PlayerPowers';
 import { type PlayerSocket, type RoomPlayer, WorldRoom } from '@/realtime/WorldRoom';
+import type { IAccountService } from '@/services/account.service';
 import type { IFriendService } from '@/services/friend.service';
 import type { IItemService } from '@/services/item.service';
 import type { IProgressService } from '@/services/progress.service';
@@ -43,6 +44,7 @@ export class WorldServer {
   constructor(
     worldService: IWorldService,
     itemService: IItemService,
+    accountService: Pick<IAccountService, 'getGems'>,
     private progressService: IProgressService,
     private friendService: Pick<IFriendService, 'getFriendIds'>,
     private roleService: IRoleService
@@ -51,9 +53,10 @@ export class WorldServer {
       const { id, data, ownership, areaLocks } = await worldService.getOrCreateWorld(name);
       return new WorldRoom(id, data, ownership, areaLocks);
     });
-    this.inventories = new LoadingCache(
-      async (accountId) => new PlayerInventory(accountId, await itemService.getItems(accountId))
-    );
+    this.inventories = new LoadingCache(async (accountId) => {
+      const [items, gems] = await Promise.all([itemService.getItems(accountId), accountService.getGems(accountId)]);
+      return new PlayerInventory(accountId, items, gems);
+    });
   }
 
   start(): void {
@@ -136,8 +139,9 @@ export class WorldServer {
   /** What a player's role lets them do, wherever they are */
   async getModTools(accountId: string): Promise<ModTools> {
     const powers = await this.getPowers(accountId);
-    if (powers.isEmpty) return { powers: [], inventory: [] };
-    return { powers: powers.list, inventory: (await this.inventories.get(accountId)).stacks };
+    if (powers.isEmpty) return { powers: [], inventory: [], gems: 0 };
+    const { stacks, gems } = await this.inventories.get(accountId);
+    return { powers: powers.list, inventory: stacks, gems };
   }
 
   /** Like `setPower`, wherever the player is. Returns all of their powers, or undefined if they can't do that. */
@@ -166,6 +170,15 @@ export class WorldServer {
     if (!addModItem(powers, inventory, itemId)) return undefined;
     this.visits.get(accountId)?.player.socket.emit('inventory', inventory.stacks);
     return inventory.stacks;
+  }
+
+  /** Returns how many gems the player has now, or undefined if they can't do that */
+  async addGemsAnywhere(accountId: string, amount: number): Promise<{ gems: number } | undefined> {
+    const powers = await this.getPowers(accountId);
+    const inventory = await this.inventories.get(accountId);
+    if (!addModGems(powers, inventory, amount)) return undefined;
+    this.visits.get(accountId)?.player.socket.emit('gems', inventory.gems);
+    return { gems: inventory.gems };
   }
 
   /** Of a player who may not be in any world */
@@ -237,11 +250,11 @@ export class WorldServer {
       ownership: room.ownership,
       areaLocks: room.locks,
     }));
-    const items = inventories.map(({ accountId, stacks }) => ({ accountId, stacks }));
+    const belongings = inventories.map(({ accountId, stacks, gems }) => ({ accountId, stacks, gems }));
     // Before saving, as more may change in the meantime
     for (const changed of [...rooms, ...inventories]) changed.dirty = false;
     try {
-      await this.progressService.save(worlds, items);
+      await this.progressService.save(worlds, belongings);
     } catch (error) {
       console.error('Could not save, trying again soon', error);
       for (const changed of [...rooms, ...inventories]) changed.dirty = true;

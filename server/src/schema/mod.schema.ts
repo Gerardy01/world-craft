@@ -8,3 +8,5 @@ export const SetPowerSchema = z.object({ key: z.string().refine(isPermission, 'U
 export const SetAliasSchema = z.object({ alias: UsernameSchema.nullable() });
 
 export const AddItemSchema = z.object({ itemId: z.int() });
+
+export const AddGemsSchema = z.object({ amount: z.int() });

@@ -1,4 +1,4 @@
-import { col, fn, where } from 'sequelize';
+import { col, fn, type Transaction, where } from 'sequelize';
 import { Account } from '@/models';
 
 export interface IAccountRepository {
@@ -10,6 +10,7 @@ export interface IAccountRepository {
   create(record: { email: string; password: string }): Promise<Account>;
   updateUsername(account: Account, username: string): Promise<Account>;
   updatePassword(account: Account, hashedPassword: string): Promise<Account>;
+  updateGems(id: string, gems: number, transaction: Transaction): Promise<void>;
 }
 
 export class AccountRepository implements IAccountRepository {
@@ -40,5 +41,9 @@ export class AccountRepository implements IAccountRepository {
 
   async updatePassword(account: Account, hashedPassword: string): Promise<Account> {
     return await account.update({ password: hashedPassword });
+  }
+
+  async updateGems(id: string, gems: number, transaction: Transaction): Promise<void> {
+    await Account.update({ gems }, { where: { id }, transaction });
   }
 }

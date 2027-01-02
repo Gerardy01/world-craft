@@ -36,10 +36,11 @@ Everything is under `/api/v1` and answers with `{ status, message, userMessage, 
 | 🔒 `POST /friends/accept` | `accountId` of the sender | like `GET /friends` |
 | 🔒 `POST /friends/decline` | `accountId` of the sender | like `GET /friends`. The sender may ask again |
 | 🔒 `POST /friends/remove` | `accountId` of the friend | like `GET /friends` |
-| 🔒 `GET /mod` | | `powers` that the player's role gives, and their `inventory`. Both empty without a role |
+| 🔒 `GET /mod` | | `powers` that the player's role gives, and their `inventory` and `gems`. All empty without a role |
 | 🔒 `POST /mod/power` | `key`, `active` | all `powers` |
 | 🔒 `POST /mod/name` | `alias`, or null for their own name | all `powers` |
 | 🔒 `POST /mod/item` | `itemId` | all items of the player |
+| 🔒 `POST /mod/gems` | `amount` | how many `gems` the player has now |
 
 Access tokens last 15 minutes. A refresh token lasts 7 days and is replaced on every use. An account has at most 5: another login signs out the device that refreshed longest ago.
 
@@ -72,7 +73,7 @@ UPDATE accounts SET role_id = (SELECT id FROM roles WHERE name = 'superadmin') W
 
 It counts from the next time they enter a world. What they switched on stays on from world to world, until the server stops. For the others an `invisible` player isn't in the world at all, and to their friends they are offline; they also don't pick up items, as those would be seen to vanish. With `changeName` a player goes by another name, which may be that of someone else, and without their role showing. That is only for show: accounts keep their username, and the lists of co-admins and bans, friends, and whose world it is go by that. So names don't say who someone is: use the player's number in the world (`PlayerPosition.id`). `clearWorld` empties the world the player is in, whoever owns it: all blocks, walls and dropped items, except what can't be broken and locks.
 
-Worlds with players in them are kept in memory. Changes to worlds and items are saved together every 5 seconds and when the server stops, so a crash loses at most the last few seconds. This also means that only one server can run on a database at a time.
+Worlds with players in them are kept in memory. Changes to worlds, items and gems are saved together every 5 seconds and when the server stops, so a crash loses at most the last few seconds. This also means that only one server can run on a database at a time.
 
 ## Layout
 
@@ -88,6 +89,10 @@ The small, medium and big lock make only a part of a world someone's own. Their 
 - **With a world lock:** in a world that is someone's own, only the owner can place area locks, not co-admins. Moderators with `buildAnywhere` can too. A world lock can't be placed while others have an area lock in the world.
 
 The rest of the code only asks what a player may do at a tile (`TileAccess` in `world/access.ts`), and not because of which lock.
+
+### Gems and the shop
+
+Players pay with gems (`accounts.gems`) in the shop, which is in the menu of a world. What it sells is in [`src/game/shop/offers.ts`](src/game/shop/offers.ts), also on both sides: an item, how many at a time, and the price. Another offer only needs an entry there. The server takes the gems and gives the items in one go (`PlayerInventory.buy`), or neither. The shop also shows packs of gems (`GEM_PACKS` in the game), which can't be bought yet: there is no way to pay. For now only moderators with `addGems` can get any.
 
 ### New blocks and items
 

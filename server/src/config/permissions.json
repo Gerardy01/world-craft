@@ -4,6 +4,11 @@
     "description": "Get any item",
     "toggle": false
   },
+  "addGems": {
+    "name": "Add gems",
+    "description": "Get gems for the shop",
+    "toggle": false
+  },
   "changeName": {
     "name": "Change name",
     "description": "Look like someone else, without your role showing",

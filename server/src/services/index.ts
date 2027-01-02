@@ -22,6 +22,6 @@ export const authService = new AuthService(otpAuthRepository, refreshTokenReposi
 export const friendService = new FriendService(friendRepository, accountRepository);
 export const itemService = new ItemService(itemRepository);
 export const notificationService = new NotificationService(emailProvider);
-export const progressService = new ProgressService(worldRepository, itemRepository);
+export const progressService = new ProgressService(worldRepository, itemRepository, accountRepository);
 export const roleService = new RoleService(roleRepository);
 export const worldService = new WorldService(worldRepository, accountRepository);

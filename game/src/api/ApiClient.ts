@@ -84,6 +84,10 @@ const MESSAGES: Record<string, string> = {
   TRADE001: 'This player is trading already. Try again in a moment.',
   TRADE002: "You can't trade while you are invisible.",
   TRADE003: 'That was too fast. Wait a moment before asking again.',
+  SHOP001: "You don't have enough gems.",
+  SHOP002: "You can't carry more of this.",
+  SHOP003: 'That was too fast. Wait a moment and try again.',
+  SHOP004: 'The shop no longer sells this. Please reload the page.',
   MOD001: 'You may not do that. Please try again.',
   429: 'Too many tries. Please wait a few minutes.',
 };
@@ -207,6 +211,11 @@ export class ApiClient {
   /** Gives one of MOD_ITEMS. Returns all items of the player. */
   async addItem(itemId: number): Promise<ItemStack[]> {
     return this.sendSignedIn('POST', '/mod/item', { itemId });
+  }
+
+  /** Gives one of MOD_GEMS. Returns how many the player has now. */
+  async addGems(amount: number): Promise<number> {
+    return (await this.sendSignedIn<{ gems: number }>('POST', '/mod/gems', { amount })).gems;
   }
 
   /** For the live connection. `renew` if the server didn't accept the last one. */

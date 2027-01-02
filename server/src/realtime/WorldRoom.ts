@@ -19,6 +19,7 @@ import type {
   WorldMembers,
   WorldSnapshot,
 } from '@/game/protocol';
+import { SHOP_OFFERS } from '@/game/shop/offers';
 import { type DroppedItem, DroppedItems } from '@/game/world/DroppedItems';
 import { getTileAccess, mayHit, mayPlace, type TileAccess } from '@/game/world/access';
 import { getDropTile } from '@/game/world/dropTile';
@@ -30,7 +31,7 @@ import { type TradeParty, Trades } from '@/realtime/Trades';
 import { MovementLimit, TokenBucket } from '@/realtime/limits';
 import { type Ban, getAccess, getActiveBans, type Member, NO_OWNER, type WorldOwnership } from '@/realtime/WorldOwnership';
 import type { PlayerInventory } from '@/realtime/PlayerInventory';
-import { addModItem, type PlayerPowers } from '@/realtime/PlayerPowers';
+import { addModGems, addModItem, type PlayerPowers } from '@/realtime/PlayerPowers';
 
 export type PlayerSocket = Socket<ClientEvents, ServerEvents>;
 
@@ -161,6 +162,7 @@ export class WorldRoom {
         .filter((other) => other !== player && !isHidden(other))
         .map((other) => this.toInfo(other)),
       inventory: player.inventory.stacks,
+      gems: player.inventory.gems,
       access: getAccess(this.owners, player.accountId),
       areaLocks: this.areaLocks.all.map((lock) => toLockInfo(lock, player.accountId)),
       powers: player.powers.list,
@@ -279,6 +281,25 @@ export class WorldRoom {
   /** Health is up to the game for now, so this only tells the others */
   hurt(player: RoomPlayer, died: boolean): void {
     if (player.changes.take()) this.broadcastAbout(player, (other) => other.emit('playerHurt', player.id, died));
+  }
+
+  /** Returns a code of what is wrong, or null */
+  buy(player: RoomPlayer, offerId: string): string | null {
+    const offer = SHOP_OFFERS.find(({ id }) => id === offerId);
+    if (!offer) return 'SHOP004';
+    if (!player.changes.take()) return 'SHOP003';
+    const problem = player.inventory.buy(offer);
+    if (problem) return problem;
+    player.socket.emit('inventory', player.inventory.stacks);
+    player.socket.emit('gems', player.inventory.gems);
+    return null;
+  }
+
+  /** Returns false if this player can't do that */
+  addGems(player: RoomPlayer, amount: number): boolean {
+    if (!player.changes.take() || !addModGems(player.powers, player.inventory, amount)) return false;
+    player.socket.emit('gems', player.inventory.gems);
+    return true;
   }
 
   addItem(player: RoomPlayer, itemId: number): void {

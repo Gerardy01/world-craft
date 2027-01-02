@@ -38,3 +38,6 @@ export const CHAT_MAX_LENGTH = 120;
 
 /** The most of one item a player can carry. Only the server needs to know. */
 export const MAX_ITEM_COUNT = 200;
+
+/** The most gems a player can have. Same. */
+export const MAX_GEMS = 1_000_000_000;
