@@ -1,3 +1,4 @@
+import type { Block } from '@/game/blocks/Block';
 import { ALL_BLOCKS } from '@/game/blocks/blocks';
 import type { EquipmentSlot } from '@/game/items/equipmentData';
 import { ALL_EQUIPMENT } from '@/game/items/items';
@@ -5,7 +6,7 @@ import type { ModItemPage } from '@/game/protocol';
 
 /** For finding items. The game shows them in this order, and has the same in its items/modItems.ts. */
 export const ITEM_CATEGORIES = [
-  'Blocks', 'Walls', 'Hand', 'Hats', 'Hair', 'Face', 'Neck', 'Clothes', 'Pants', 'Shoes', 'Back',
+  'Blocks', 'Walls', 'Seeds', 'Hand', 'Hats', 'Hair', 'Face', 'Neck', 'Clothes', 'Pants', 'Shoes', 'Back',
 ] as const;
 export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
 
@@ -21,6 +22,11 @@ const SLOT_CATEGORIES: Record<EquipmentSlot, ItemCategory> = {
   back: 'Back',
 };
 
+function getBlockCategory({ grows, layer }: Block): ItemCategory {
+  if (grows) return 'Seeds';
+  return layer === 'wall' ? 'Walls' : 'Blocks';
+}
+
 interface ModItem {
   itemId: number;
   /** How many at a time */
@@ -35,7 +41,7 @@ interface ModItem {
  */
 export const MOD_ITEMS: readonly ModItem[] = [
   ...ALL_BLOCKS.filter(({ breakable, isItem }) => breakable && isItem).map(
-    ({ id, name, layer }): ModItem => ({ itemId: id, count: 10, name, category: layer === 'wall' ? 'Walls' : 'Blocks' })
+    (block): ModItem => ({ itemId: block.id, count: 10, name: block.itemName, category: getBlockCategory(block) })
   ),
   ...ALL_EQUIPMENT.map(
     ({ id, name, slot }): ModItem => ({ itemId: id, count: 1, name, category: SLOT_CATEGORIES[slot] })

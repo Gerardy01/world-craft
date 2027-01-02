@@ -93,7 +93,15 @@ The rest of the code only asks what a player may do at a tile (`TileAccess` in `
 
 ### Gems and the shop
 
-Players pay with gems (`accounts.gems`) in the shop, which is in the menu of a world. What it sells is in [`src/game/shop/offers.ts`](src/game/shop/offers.ts), also on both sides: an item, how many at a time, and the price. Another offer only needs an entry there. The server takes the gems and gives the items in one go (`PlayerInventory.buy`), or neither. The shop also shows packs of gems (`GEM_PACKS` in the game), which can't be bought yet: there is no way to pay. For now only moderators with `addGems` can get any.
+Players pay with gems (`accounts.gems`) in the shop, which is in the menu of a world. What it sells is in [`src/game/shop/offers.ts`](src/game/shop/offers.ts), also on both sides: an item, how many at a time, and the price. Another offer only needs an entry there. The server takes the gems and gives the items in one go (`PlayerInventory.buy`), or neither. The shop also shows packs of gems (`GEM_PACKS` in the game), which can't be bought yet: there is no way to pay. Players get them by breaking blocks, and moderators with `addGems` can add some.
+
+What comes out of a block is in its `gems` in the block data of the server: from `min` (1 by default) to `max`, and the `chance` that there are any (always by default). So `{ min: 2, max: 15 }` gives 2 to 15 every time. [`src/game/amount.ts`](src/game/amount.ts) rolls that, and small amounts come up more often (`rarity`). Every block has to say something here, with `null` for no gems. Gems lie in the world as pieces of 1, 10, 30, 50 or 100 (`GEM_SIZES`, whose looks are in the game). All gems in a tile are always the fewest pieces possible, so ten of 1 become one of 10: see [`DroppedGems.ts`](src/game/gems/DroppedGems.ts). They are saved in `worlds.dropped_gems`.
+
+### Seeds and trees
+
+What comes out of a broken block is up to the block itself (`Block.getYield`): by its `loot` in the block data of the server, sometimes itself, sometimes its seed, and else nothing. Its gems are apart from that.
+
+A block with a `tree` in its data has a seed, on both sides. Planting it is placing a tree: a [`Tree`](src/game/blocks/Tree.ts) is a block that grows, so it takes the place of a block, also for the seed of a wall. Nobody can have a tree as an item: that is the seed, with the same id (the one of the block plus 10000). After `growTime` one hit harvests it, which gives some of the block, sometimes a seed, and gems like the block does. Before that it takes 10 hits and gives nothing. It can only be planted right above a block with a surface (`hasSurface`: solid, or a `platform`), and stays when that one breaks later. While its seed is selected, the grid of what a player can reach only marks where it can be planted. The game shows a player standing in front of it what it is and how long it still takes. Trees also grow while nobody is in the world: `worlds.plants` has when each was planted.
 
 ### Signs
 

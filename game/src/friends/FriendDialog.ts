@@ -29,6 +29,11 @@ export class FriendDialog {
     back.focus();
   }
 
+  /** As large as the screen allows, and the same whatever is in it. */
+  makeLarge(): void {
+    this.dialog.classList.add('large');
+  }
+
   show(...content: HTMLElement[]): void {
     this.content.replaceChildren(...content);
   }

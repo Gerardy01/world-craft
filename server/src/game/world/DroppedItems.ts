@@ -1,5 +1,5 @@
 import { DROPPED_ITEM_SIZE, TILE_SIZE } from '@/game/config';
-import type { TileArea } from '@/game/world/reach';
+import { overlapsArea, type TileArea } from '@/game/world/reach';
 
 /** Between an item and whoever dropped it, in pixels, so that they don't pick it up again at once */
 const DROPPER_GAP = 2;
@@ -64,11 +64,7 @@ export class DroppedItems {
 
   /** The items that are at least partly in an area given in pixels. */
   inArea(area: TileArea): DroppedItem[] {
-    const half = DROPPED_ITEM_SIZE / 2;
-    return this.items.filter(
-      ({ x, y }) =>
-        x + half > area.left && x - half < area.right && y + half > area.top && y - half < area.bottom,
-    );
+    return this.items.filter((item) => overlapsArea(area, item, DROPPED_ITEM_SIZE));
   }
 
   /**

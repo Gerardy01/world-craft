@@ -1,4 +1,5 @@
 import { BLOCK_RESTORE_TIME } from '../config';
+import type { TreeData } from './Tree';
 import type { TileAccess } from '../world/access';
 import type { SoundName } from '../Sounds';
 import {
@@ -33,6 +34,8 @@ export interface BlockData {
   name: string;
   /** Hits with bare hands needed to break the block, or null if it is unbreakable. */
   hitPoints: number | null;
+  /** For a block that has a seed: the tree that it grows into, and which gives this block. */
+  tree?: TreeData;
   /** Time after the last hit until the block is whole again, in ms. Has a default. */
   restoreTime?: number;
   /** Defaults to 'block'. */
@@ -70,6 +73,8 @@ export class Block {
   readonly id: number;
   readonly name: string;
   readonly hitPoints: number;
+  /** Whether it changes with its age. Then the world keeps when it was placed. */
+  readonly grows: boolean = false;
   readonly restoreTime: number;
   readonly layer: BlockLayer;
   readonly solid: boolean;
@@ -100,6 +105,39 @@ export class Block {
     this.color = data.color;
     this.behaviors = (data.behaviors ?? []).map(createBehavior);
     if (data.lock) this.behaviors.push(new LockableBehavior());
+  }
+
+  /** What it is called as an item. */
+  get itemName(): string {
+    return this.name;
+  }
+
+  /** Hits with bare hands needed to break it. `age` is how long ago it was placed, in ms, for one that `grows`. */
+  getHitPoints(_age: number): number {
+    return this.hitPoints;
+  }
+
+  /** Whether something can stand on top of it. */
+  get hasSurface(): boolean {
+    return this.solid || this.platform;
+  }
+
+  /** Whether it can be placed right above `below`, the block there if any. */
+  fitsOn(_below: Block | undefined): boolean {
+    return true;
+  }
+
+  /**
+   * Whether the grid, shown while a player is about to place it, marks a tile: `here` is the block there if any, and
+   * `below` the one under it. By default all of what the player can reach is marked.
+   */
+  marksTile(_here: Block | undefined, _below: Block | undefined): boolean {
+    return true;
+  }
+
+  /** What to tell a player standing in front of it, besides what is written on it. `age` is as for `getHitPoints`. */
+  describe(_age: number): string {
+    return '';
   }
 
   get breakable(): boolean {

@@ -15,7 +15,7 @@ export function getEquipment(itemId: number): EquipmentData | undefined {
 }
 
 export function getItemName(itemId: number): string {
-  return (getEquipment(itemId) ?? getBlock(itemId))?.name ?? `item ${itemId}`;
+  return getEquipment(itemId)?.name ?? getBlock(itemId)?.itemName ?? `item ${itemId}`;
 }
 
 /** The stats of a player with these items equipped. */

@@ -39,3 +39,9 @@ export function overlapsTile(body: TileArea, x: number, y: number): boolean {
 export function isInArea(area: TileArea, x: number, y: number): boolean {
   return x >= area.left && x <= area.right && y >= area.top && y <= area.bottom;
 }
+
+/** Whether something square of this `size`, with its centre at a point, is at least partly in an area. All in pixels. */
+export function overlapsArea(area: TileArea, { x, y }: { x: number; y: number }, size: number): boolean {
+  const half = size / 2;
+  return x + half > area.left && x - half < area.right && y + half > area.top && y - half < area.bottom;
+}

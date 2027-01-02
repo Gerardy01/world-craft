@@ -1,26 +1,31 @@
 import type Phaser from 'phaser';
 import { DROPPED_ITEM_SIZE, DROPPED_ITEM_VIEW_MARGIN, TILE_SIZE } from './config';
 import { getItemTexture } from './textures';
-import type { DroppedItem, DroppedItems } from './world/DroppedItems';
+import type { Dropped, DroppedItem, DroppedItems } from './world/DroppedItems';
 
 /** How far items float up and down, in pixels, and how long that takes, in ms. */
 const FLOAT_DISTANCE = 2;
 const FLOAT_TIME = 1400;
 
-/** Draws the items lying around in the world. Only those near the view have a sprite. */
-export class DroppedItemSprites {
+type ItemSprite = Phaser.GameObjects.Container | Phaser.GameObjects.Image;
+
+/** Draws what is lying around in the world: items, or with another type gems. Only those near the view have a sprite. */
+export class DroppedItemSprites<Item extends Dropped = DroppedItem> {
   private readonly scene: Phaser.Scene;
   private readonly container: Phaser.GameObjects.Container;
-  /** By item id. */
-  private readonly sprites = new Map<number, Phaser.GameObjects.Container>();
+  /** By the id of what was dropped. */
+  private readonly sprites = new Map<number, ItemSprite>();
+  private readonly draw: (item: Item) => ItemSprite;
 
-  constructor(scene: Phaser.Scene) {
+  /** `draw` makes the sprite of an item, wherever that is. */
+  constructor(scene: Phaser.Scene, draw: (item: Item) => ItemSprite) {
     this.scene = scene;
+    this.draw = draw;
     this.container = scene.add.container();
   }
 
   /** Call every frame. `time` is in ms, `view` is the part of the world on screen, in pixels. */
-  update(items: DroppedItems, view: Phaser.Geom.Rectangle, time: number): void {
+  update(items: DroppedItems<Item>, view: Phaser.Geom.Rectangle, time: number): void {
     const margin = DROPPED_ITEM_VIEW_MARGIN * TILE_SIZE;
     const nearby = items.inArea({
       left: view.left - margin,
@@ -43,8 +48,8 @@ export class DroppedItemSprites {
     }
   }
 
-  /** Removes an item with a short animation towards whoever picked it up. */
-  pickUp({ id }: DroppedItem, target: { x: number; y: number }): void {
+  /** Removes an item with a short animation towards whoever picked it up, or what it became a part of. */
+  pickUp({ id }: Dropped, target: { x: number; y: number }): void {
     const sprite = this.sprites.get(id);
     if (!sprite) return;
     this.sprites.delete(id);
@@ -64,10 +69,10 @@ export class DroppedItemSprites {
     this.sprites.clear();
   }
 
-  private createSprite({ id, itemId, count, x, y }: DroppedItem): Phaser.GameObjects.Container {
-    const sprite = createItemSprite(this.scene, itemId, count).setPosition(x, y);
+  private createSprite(item: Item): ItemSprite {
+    const sprite = this.draw(item).setPosition(item.x, item.y);
     this.container.add(sprite);
-    this.sprites.set(id, sprite);
+    this.sprites.set(item.id, sprite);
     return sprite;
   }
 }

@@ -78,6 +78,7 @@ export class ShopDialog {
       this.itemDialog?.close();
       this.toast.destroy();
     });
+    this.dialog.makeLarge();
     this.dialog.show(balance, bar, this.grid, notices);
     open(this.tabs[0]);
   }

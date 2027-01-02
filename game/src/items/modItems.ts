@@ -2,7 +2,7 @@
 
 /** For finding items, in this order. The server has the same. */
 export const ITEM_CATEGORIES = [
-  'Blocks', 'Walls', 'Hand', 'Hats', 'Hair', 'Face', 'Neck', 'Clothes', 'Pants', 'Shoes', 'Back',
+  'Blocks', 'Walls', 'Seeds', 'Hand', 'Hats', 'Hair', 'Face', 'Neck', 'Clothes', 'Pants', 'Shoes', 'Back',
 ] as const;
 export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
 

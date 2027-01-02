@@ -41,10 +41,11 @@
   overflow-wrap: anywhere;
 }
 
+/* Also next to each other, on a wide screen */
 .mod-checkboxes {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 8px 16px;
 }
 
 .mod-buttons + .mod-checkboxes {
@@ -74,13 +75,8 @@
   outline: none;
 }
 
-/* The same size whatever is found. Only the items scroll. */
-.friend-dialog:has(.mod-items) {
-  height: min(640px, calc(100dvh - 24px));
-}
-
+/* Only the items scroll */
 .friend-dialog:has(.mod-items) .friend-content {
-  flex: 1;
   overflow: hidden;
 }
 
@@ -126,12 +122,6 @@
 
 /* On its side, a phone has little height: more next to each other instead */
 @media (max-height: 480px) {
-  .friend-dialog:has(.mod-items) {
-    width: min(720px, calc(100vw - 32px));
-    gap: 8px;
-    padding: 10px 16px;
-  }
-
   /* Beside each other */
   .mod-filters {
     flex-direction: row;
@@ -150,8 +140,7 @@
     overscroll-behavior: contain;
   }
 
-  .friend-dialog .mod-search,
-  .friend-dialog:has(.mod-items) > button {
+  .friend-dialog .mod-search {
     height: 38px;
   }
 }

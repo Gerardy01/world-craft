@@ -83,6 +83,7 @@ export class AddItemDialog {
     scroller.className = 'mod-scroller';
     grid.className = 'mod-items';
     scroller.append(grid, end, retry);
+    this.dialog.makeLarge();
     this.dialog.show(filters, scroller);
 
     this.observer = new IntersectionObserver(

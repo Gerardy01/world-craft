@@ -1,7 +1,9 @@
 import type { Socket } from 'socket.io';
+import type { Drop } from '@/game/blocks/Block';
 import type { ChangingWorld } from '@/game/blocks/behaviors';
 import { getBlock } from '@/game/blocks/blocks';
 import { TILE_SIZE } from '@/game/config';
+import { DroppedGems } from '@/game/gems/DroppedGems';
 import { addBonuses } from '@/game/items/items';
 import type {
   AreaLockChange,
@@ -75,6 +77,7 @@ export class WorldRoom {
 
   private world: World;
   private items: DroppedItems;
+  private gems: DroppedGems;
   private areaLocks: AreaLocks;
   private signs: Signs;
   private players = new Map<number, RoomPlayer>();
@@ -91,7 +94,9 @@ export class WorldRoom {
     areaLocks: readonly AreaLock[]
   ) {
     this.world = World.fromData(data);
+    this.world.setPlants(data.plants);
     this.items = new DroppedItems(data.droppedItems);
+    this.gems = new DroppedGems(data.droppedGems);
     this.areaLocks = new AreaLocks(this.world, areaLocks, (x, y) => this.announceLock(x, y));
     this.signs = new Signs(this.world, data.signs, (sign) => {
       this.dirty = true;
@@ -118,8 +123,17 @@ export class WorldRoom {
   /** The world as it is now */
   getData(): WorldData {
     const { name, width, height, spawn } = this.data;
-    const droppedItems = [...this.items.all];
-    return { name, width, height, spawn, ...this.world.getLayers(), droppedItems, signs: this.signs.all };
+    return {
+      name,
+      width,
+      height,
+      spawn,
+      ...this.world.getLayers(),
+      droppedItems: [...this.items.all],
+      droppedGems: [...this.gems.all],
+      signs: this.signs.all,
+      plants: this.world.plants,
+    };
   }
 
   join(
@@ -163,6 +177,7 @@ export class WorldRoom {
     this.world.restoreBlocks(Date.now());
     return {
       world: this.getData(),
+      now: Date.now(),
       damaged: this.world.damagedTiles().map(({ x, y }) => this.world.getTile(x, y)),
       you: this.toInfo(player),
       players: [...this.players.values()]
@@ -220,23 +235,30 @@ export class WorldRoom {
     }
 
     const { hitPower } = addBonuses(player.inventory.stats, player.powers.bonuses);
+    const age = this.world.getAge(x, y, now);
     const result = this.world.hit(x, y, hitPower, now);
     const tile = this.world.getTile(x, y);
     this.broadcast((other) => other.emit('tile', tile, true, player.id), player);
     if (result === 'broken') {
       this.dirty = true;
       block.onBreak(this.changesBy(player, x, y));
-      const { itemId, count, mode } = block.drop;
-      // Whatever doesn't go into their items ends up on the ground
-      const given = mode === 'inventory' ? this.give(player, itemId, count) : 0;
-      if (given < count) this.dropItem(itemId, x, y, count - given);
+      const { drops, gems } = block.getYield(age);
+      for (const drop of drops) this.handOut(player, drop, x, y);
+      this.dropGems(x, y, gems);
     }
     return tile;
   }
 
+  /** Gives or drops something that came out of a block that a player broke */
+  private handOut(player: RoomPlayer, { itemId, count, mode }: Drop, x: number, y: number): void {
+    // Whatever doesn't go into their items ends up on the ground
+    const given = mode === 'inventory' ? this.give(player, itemId, count) : 0;
+    if (given < count) this.dropItem(itemId, x, y, count - given);
+  }
+
   /** Like `hit` */
   place(player: RoomPlayer, x: number, y: number, blockId: number): TileState {
-    if (this.canPlace(player, x, y, blockId) && player.places.take() && this.world.place(x, y, blockId)) {
+    if (this.canPlace(player, x, y, blockId) && player.places.take() && this.world.place(x, y, blockId, Date.now())) {
       player.inventory.remove(blockId, 1);
       this.dirty = true;
       const tile = this.world.getTile(x, y);
@@ -338,6 +360,7 @@ export class WorldRoom {
     if (!player.powers.has('clearWorld') || !player.changes.take()) return false;
     this.world.clear();
     this.items.clear();
+    this.gems.clear();
     this.signs.tidyUp();
     this.dirty = true;
     this.broadcast((other) => other.emit('worldCleared'));
@@ -513,9 +536,10 @@ export class WorldRoom {
     return true;
   }
 
-  /** Gives a player the items they are touching, as far as they can carry more. Not to someone hidden: the others would see them go. */
+  /** Gives a player the items and gems they are touching, as far as they can carry more. Not to someone hidden: the others would see them go. */
   pickUpItems(player: RoomPlayer): void {
     if (isHidden(player)) return;
+    this.pickUpGems(player);
     const picked = this.items.pickUp(getPlayerBox(player), ({ itemId, count }) => player.inventory.add(itemId, count));
     if (picked.length === 0) return;
     this.dirty = true;
@@ -524,6 +548,16 @@ export class WorldRoom {
       if (left) this.broadcast((other) => other.emit('itemDropped', left));
     }
     player.socket.emit('inventory', player.inventory.stacks);
+  }
+
+  private pickUpGems(player: RoomPlayer): void {
+    const picked = this.gems.pickUp(getPlayerBox(player));
+    if (picked.length === 0) return;
+    this.dirty = true;
+    player.inventory.addGems(picked.reduce((total, { value }) => total + value, 0));
+    const ids = picked.map(({ id }) => id);
+    this.broadcast((other) => other.emit('gemsPickedUp', ids, player.id));
+    player.socket.emit('gems', player.inventory.gems);
   }
 
   /** Tells everyone who moved since the last time. Not on every move, as there may be many players. */
@@ -681,6 +715,15 @@ export class WorldRoom {
 
   private dropItem(itemId: number, x: number, y: number, count: number): void {
     this.announceDrop(this.items.drop(itemId, x, y, count));
+  }
+
+  private dropGems(x: number, y: number, amount: number): void {
+    if (amount === 0) return;
+    const { added, merged } = this.gems.drop(x, y, amount);
+    this.dirty = true;
+    this.broadcast((other) => other.emit('gemsDropped', added, merged));
+    // Like for items
+    for (const player of this.players.values()) this.pickUpItems(player);
   }
 
   /** Returns false, changing nothing, if the player doesn't have this many */

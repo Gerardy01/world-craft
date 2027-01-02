@@ -61,6 +61,7 @@ export class ModMenu {
   private open(): void {
     this.dialog?.close();
     const dialog = new FriendDialog('Mod tools');
+    dialog.makeLarge();
     this.dialog = dialog;
     const buttons = this.shown.filter(({ toggle }) => !toggle).map((power) => this.createButton(power, dialog));
     const checkboxes = this.shown.filter(({ toggle }) => toggle).map((power) => this.createCheckbox(power, dialog));

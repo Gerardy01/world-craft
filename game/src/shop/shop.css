@@ -1,17 +1,5 @@
-/* As large as the screen allows, and the same whatever is in it */
-.friend-dialog:has(.shop-grid) {
-  --margin-x: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
-  --margin-y: max(12px, env(safe-area-inset-top), env(safe-area-inset-bottom));
-  width: min(720px, calc(100vw - 2 * var(--margin-x)));
-  height: min(720px, calc(100dvh - 2 * var(--margin-y)));
-  /* Browsers keep a dialog narrower than that by themselves */
-  max-width: none;
-  max-height: none;
-}
-
 /* Only the boxes scroll, below the tabs */
 .friend-dialog:has(.shop-grid) .friend-content {
-  flex: 1;
   overflow: hidden;
 }
 
@@ -113,12 +101,6 @@
 
 /* On its side, a phone has little height */
 @media (max-height: 480px) {
-  .friend-dialog:has(.shop-grid) {
-    gap: 8px;
-    padding: 10px 16px;
-  }
-
-  .friend-dialog:has(.shop-grid) > button,
   .friend-dialog .shop-tabs button {
     height: 38px;
   }

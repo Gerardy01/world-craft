@@ -105,9 +105,11 @@ export class NameLabel {
   /** Shows what is written where the player stands, for as long as they do. Nothing if that is empty. */
   showSign(text: string): void {
     if (this.sign.textContent === text) return;
+    // Not for every second that a tree counts down
+    const appears = this.sign.hidden;
     this.sign.textContent = text;
     this.sign.hidden = !text;
-    if (text) this.bringToFront();
+    if (text && appears) this.bringToFront();
   }
 
   /** In front of the names and bubbles of the others. */

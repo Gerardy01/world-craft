@@ -1,9 +1,9 @@
 import { AIR, BLOCKS } from '@/game/blocks/blocks';
-import type { WorldData } from '@/game/protocol';
+import type { WorldLayout } from '@/game/protocol';
 import { GROUND, SPAWN, WORLD_HEIGHT, WORLD_WIDTH, type GroundLayer } from '@/constants/world';
 
 /** Flat world: the layers of GROUND, with the block to arrive in on top of it in a random column. */
-export function generateWorld(): Omit<WorldData, 'name' | 'droppedItems' | 'signs'> {
+export function generateWorld(): WorldLayout {
   const blocks: number[] = new Array(WORLD_WIDTH * WORLD_HEIGHT).fill(AIR);
   const walls: number[] = [...blocks];
   const surface = WORLD_HEIGHT - GROUND.reduce((total, { rows }) => total + rows, 0);

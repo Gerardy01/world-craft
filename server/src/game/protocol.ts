@@ -1,4 +1,5 @@
 import type { PlayerStats } from '@/game/items/stats';
+import type { DroppedGem } from '@/game/gems/DroppedGems';
 import type { DroppedItem } from '@/game/world/DroppedItems';
 
 // Everything that goes over the live connection. The game has the same in
@@ -23,9 +24,23 @@ export interface WorldData {
   /** Same for the walls behind them. */
   walls: number[];
   droppedItems: DroppedItem[];
+  droppedGems: DroppedGem[];
   /** Without those that nothing is written on. */
   signs: SignText[];
+  /** When each block that grows was placed. */
+  plants: Plant[];
 }
+
+/** A block that grows. */
+export interface Plant {
+  x: number;
+  y: number;
+  /** In ms, on the clock of the server. */
+  plantedAt: number;
+}
+
+/** Only what a world is made of. */
+export type WorldLayout = Pick<WorldData, 'width' | 'height' | 'spawn' | 'blocks' | 'walls'>;
 
 /** What is written on a block that is `writable`. */
 export interface SignText {
@@ -175,6 +190,8 @@ export interface AreaLockDetails {
 /** All there is to know when entering a world. After that, only changes are sent. */
 export interface WorldSnapshot {
   world: WorldData;
+  /** What time it is on the server, to compare with that of plants. */
+  now: number;
   /** Tiles that have been hit but not broken. */
   damaged: TileState[];
   you: PlayerInfo;
@@ -341,6 +358,9 @@ export interface ServerEvents {
   /** `playerId` is who dropped it, unless it came out of a block. */
   itemDropped(item: DroppedItem, playerId?: number): void;
   itemPickedUp(itemId: number, playerId: number): void;
+  /** Gems came out of a block, the largest first. Those with an id in `merged` were there already, and became part of them. */
+  gemsDropped(gems: DroppedGem[], merged: number[]): void;
+  gemsPickedUp(ids: number[], playerId: number): void;
   /** The world was locked, its lock was removed, or the player became a co-admin or no longer is one. */
   access(access: WorldAccess): void;
   /** The lock at a tile is new or different, or with null, gone. */

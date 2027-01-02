@@ -31,7 +31,8 @@
   position: absolute;
   top: calc(100% + 5px * var(--zoom, 1));
   left: calc(50% + 10px * var(--zoom, 1));
-  padding: 2px 9px 4px;
+  padding: 1px 8px 2px;
+  border: 2px solid #1c2433;
   border-radius: 12px;
   background: #fff;
   color: #1c2433;
@@ -62,6 +63,7 @@
   max-width: min(218px, 60vw);
   padding: 4px 9px 5px;
   transform: translateX(var(--shift, 0px));
+  border: 2px solid #1c2433;
   border-radius: 10px;
   background: #fff;
   color: #1c2433;
@@ -73,26 +75,35 @@
   animation: speech-bubble 0.15s ease-out;
 }
 
-/* Points at who is talking */
+/*
+ * Points at who is talking: the lower half of a square on its corner, so that the border of the bubble goes on around
+ * it, and doesn't run across where the two meet.
+ */
 .speech-bubble:last-child::after {
   content: '';
+  box-sizing: border-box;
   position: absolute;
-  top: 100%;
+  top: calc(100% - 5px);
   left: clamp(10px, calc(50% - var(--shift, 0px)), calc(100% - 10px));
-  transform: translateX(-50%);
-  border: 6px solid transparent;
-  border-top-color: #fff;
-  border-bottom-width: 0;
+  width: 10px;
+  height: 10px;
+  transform: translateX(-50%) rotate(45deg);
+  border: solid #1c2433;
+  border-width: 0 2px 2px 0;
+  background: #fff;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
 }
 
 /* Above what the player says themselves, and made of wood */
 .sign-bubble {
   max-width: min(260px, 70vw);
-  border: 2px solid #6b3f1c;
+  border-color: #3b2412;
   border-radius: 6px;
   background: #f6e3bd;
   color: #3b2412;
   font-weight: bold;
+  /* Trees tell more than one line */
+  white-space: pre-line;
 }
 
 .sign-bubble[hidden],

@@ -24,7 +24,7 @@ import {
   REACH,
   TILE_SIZE,
 } from '../config';
-import { DroppedItemSprites } from '../DroppedItemSprites';
+import { createItemSprite, DroppedItemSprites } from '../DroppedItemSprites';
 import { Character, loadCharacter } from '../entities/Character';
 import { Player } from '../entities/Player';
 import { BlockOverlay } from '../BlockOverlay';
@@ -37,6 +37,7 @@ import { LockDialog } from '../friends/LockDialog';
 import { PlayerDialog } from '../friends/PlayerDialog';
 import { SignDialog } from '../friends/SignDialog';
 import { GemCounter } from '../gems/GemCounter';
+import { createGemSprite, loadGems, type DroppedGem } from '../gems/gemSizes';
 import { HitSmoke, loadHitSmoke } from '../HitSmoke';
 import { HitWind, loadHitWind } from '../HitWind';
 import { Inventory } from '../inventory/Inventory';
@@ -150,6 +151,8 @@ export class GameScene extends Phaser.Scene {
   private itemDialog?: ItemDialog;
   private droppedItems: DroppedItems;
   private droppedSprites!: DroppedItemSprites;
+  private droppedGems: DroppedItems<DroppedGem>;
+  private gemSprites!: DroppedItemSprites<DroppedGem>;
   private remotePlayers!: RemotePlayers;
   private connectionNotice!: ConnectionNotice;
   private toast!: Toast;
@@ -213,6 +216,7 @@ export class GameScene extends Phaser.Scene {
     this.areaLocks = new AreaLocks(snapshot.world.width);
     this.areaLocks.reset(snapshot.areaLocks);
     this.droppedItems = new DroppedItems(snapshot.world.droppedItems);
+    this.droppedGems = new DroppedItems(snapshot.world.droppedGems);
   }
 
   preload(): void {
@@ -226,6 +230,7 @@ export class GameScene extends Phaser.Scene {
     loadHitSmoke(this);
     loadHitWind(this);
     loadCharacter(this);
+    loadGems(this);
     loadSounds(this);
   }
 
@@ -235,7 +240,8 @@ export class GameScene extends Phaser.Scene {
     // What is created first is drawn behind the rest.
     this.background = new Background(this, (this.world.spawn.y + 1) * TILE_SIZE);
     this.tiles = new WorldTiles(this, this.world, (block, x, y) => this.isClosedAt(block, x, y));
-    this.droppedSprites = new DroppedItemSprites(this);
+    this.droppedSprites = new DroppedItemSprites(this, ({ itemId, count }) => createItemSprite(this, itemId, count));
+    this.gemSprites = new DroppedItemSprites(this, (gem) => createGemSprite(this, gem));
     this.lockedAreas = new LockedAreas(
       this,
       this.areaLocks,
@@ -428,12 +434,13 @@ export class GameScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     if (this.online && !this.respawning) this.play(delta);
     this.updateStatus();
-    this.nameLabel.showSign(this.signs.read(this.standingTile));
+    this.nameLabel.showSign(this.readTile(this.standingTile));
     this.remotePlayers.update(delta);
     this.openingBlocks.update(this.playerArea, this.remotePlayers.getShownBoxes(), delta);
     const { worldView } = this.cameras.main;
     this.lockedAreas.update(worldView);
     this.droppedSprites.update(this.droppedItems, worldView, this.time.now);
+    this.gemSprites.update(this.droppedGems, worldView, this.time.now);
     this.background.update(this.time.now, this.tiles.isSkyVisible(worldView));
   }
 
@@ -658,8 +665,9 @@ export class GameScene extends Phaser.Scene {
     const reach = getReach(this.player.body);
     const blockId = this.inventoryPanel.selectedBlock;
     const anyDistance = this.powers.has('reachAnywhere');
-    if (blockId === undefined || anyDistance) this.blockOverlay.hideReach();
-    else this.blockOverlay.drawReach(reach, this.world);
+    const placing = blockId === undefined ? undefined : getBlock(blockId);
+    if (!placing || anyDistance) this.blockOverlay.hideReach();
+    else this.blockOverlay.drawReach(reach, this.world, placing);
 
     const action = this.tileInput.poll(heldTime);
     // The wrench is for other players and some blocks only, from any distance.
@@ -735,6 +743,12 @@ export class GameScene extends Phaser.Scene {
   private get standingTile(): Tile {
     const { x, y } = this.player.body.center;
     return { x: Math.floor(x / TILE_SIZE), y: Math.floor(y / TILE_SIZE) };
+  }
+
+  /** What to show a player standing at a tile: what is written there, or what the block tells by itself. */
+  private readTile({ x, y }: Tile): string {
+    const age = this.world.getAge(x, y, this.time.now);
+    return this.signs.read({ x, y }) || (this.world.getBlock(x, y)?.describe(age) ?? '');
   }
 
   /** Interacts with the block the player is standing at. Returns false if there is nothing to. */
@@ -889,6 +903,17 @@ export class GameScene extends Phaser.Scene {
     return `This ${covered ? 'area' : 'world'} belongs to ${owner}. You can't build here.`;
   }
 
+  /** Plays the sound of a player picking something up. Returns where they are, if that is known. */
+  private showPickUp(playerId: number): { x: number; y: number } | undefined {
+    if (playerId === this.playerId) {
+      this.sounds.play('pickup');
+      return this.player;
+    }
+    const sprite = this.remotePlayers.getSprite(playerId);
+    if (sprite) this.sounds.playFromOther('pickup', sprite.x, sprite.y);
+    return sprite;
+  }
+
   /** Smoke over a tile: a big cloud for something breaking, a small one for the rest. */
   private puff({ x, y }: Tile, broken = false): void {
     this.hitSmoke.puff((x + 0.5) * TILE_SIZE, (y + 0.5) * TILE_SIZE, broken);
@@ -912,7 +937,7 @@ export class GameScene extends Phaser.Scene {
       return true;
     }
     if (block.solid && (overlapsTile(this.player.body, x, y) || this.remotePlayers.isAt(x, y))) return false;
-    if (this.inventory.count(blockId) === 0 || !this.world.place(x, y, blockId)) return false;
+    if (this.inventory.count(blockId) === 0 || !this.world.place(x, y, blockId, this.time.now)) return false;
 
     this.player.faceColumn(x);
     this.character.swing();
@@ -1007,11 +1032,23 @@ export class GameScene extends Phaser.Scene {
       },
       itemPickedUp: (itemId, playerId) => {
         const item = this.droppedItems.remove(itemId);
-        const isMine = playerId === this.playerId;
-        const target = isMine ? this.player : this.remotePlayers.getSprite(playerId);
+        const target = this.showPickUp(playerId);
         if (item && target) this.droppedSprites.pickUp(item, target);
-        if (isMine) this.sounds.play('pickup');
-        else if (target) this.sounds.playFromOther('pickup', target.x, target.y);
+      },
+      gemsDropped: (gems, merged) => {
+        for (const gem of gems) this.droppedGems.add(gem);
+        for (const id of merged) {
+          const gem = this.droppedGems.remove(id);
+          // Into the largest one
+          if (gem) this.gemSprites.pickUp(gem, gems[0]);
+        }
+      },
+      gemsPickedUp: (ids, playerId) => {
+        const target = this.showPickUp(playerId);
+        for (const id of ids) {
+          const gem = this.droppedGems.remove(id);
+          if (gem && target) this.gemSprites.pickUp(gem, target);
+        }
       },
       access: (access) => {
         const sameOwner = access.owner === this.access.owner;
@@ -1092,6 +1129,8 @@ export class GameScene extends Phaser.Scene {
         this.blockOverlay.drawCracks(this.world);
         this.droppedItems = new DroppedItems();
         this.droppedSprites.clear();
+        this.droppedGems = new DroppedItems();
+        this.gemSprites.clear();
         this.sounds.play('break');
         this.toast.show('This world was cleared.');
       },
@@ -1146,18 +1185,21 @@ export class GameScene extends Phaser.Scene {
 
   /** Makes everything as it is on the server, except where the player is. */
   private showSnapshot(snapshot: WorldSnapshot): void {
-    const { world, damaged, you, players, inventory, gems, access, areaLocks, powers } = snapshot;
+    const { world, now, damaged, you, players, inventory, gems, access, areaLocks, powers } = snapshot;
     world.blocks.forEach((blockId, index) => {
       const x = index % world.width;
       const y = Math.floor(index / world.width);
       const tile = { x, y, blockId, wallId: world.walls[index], damage: 0 };
       if (this.world.setTile(tile, this.time.now)) this.tiles.refresh(x, y);
     });
+    this.world.setPlants(world.plants, this.time.now - now);
     for (const tile of damaged) this.world.setTile(tile, this.time.now);
     this.blockOverlay.drawCracks(this.world);
 
     this.droppedItems = new DroppedItems(world.droppedItems);
     this.droppedSprites.clear();
+    this.droppedGems = new DroppedItems(world.droppedGems);
+    this.gemSprites.clear();
     this.inventory.reset(inventory);
     this.showGems(gems);
     this.powers.reset(powers);

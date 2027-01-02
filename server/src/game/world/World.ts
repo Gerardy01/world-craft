@@ -1,6 +1,6 @@
 import { AIR, getBlock } from '@/game/blocks/blocks';
 import type { Block } from '@/game/blocks/Block';
-import type { TileState, WorldData } from '@/game/protocol';
+import type { Plant, TileState, WorldData, WorldLayout } from '@/game/protocol';
 
 export type HitResult = 'none' | 'damaged' | 'broken';
 
@@ -28,6 +28,9 @@ export class World {
    */
   private readonly damage = new Map<number, { amount: number; lastHitAt: number }>();
 
+  /** When the blocks that grow were placed, by tile index, on the same clock. */
+  private readonly plantedAt = new Map<number, number>();
+
   constructor(width: number, height: number) {
     this.width = width;
     this.height = height;
@@ -35,7 +38,7 @@ export class World {
     this.walls = new Uint16Array(width * height).fill(AIR);
   }
 
-  static fromData({ width, height, spawn, blocks, walls }: Omit<WorldData, 'name' | 'droppedItems' | 'signs'>): World {
+  static fromData({ width, height, spawn, blocks, walls }: WorldLayout): World {
     const world = new World(width, height);
     world.spawn = { ...spawn };
     world.tiles.set(blocks);
@@ -51,6 +54,27 @@ export class World {
   getTile(x: number, y: number): TileState {
     const damage = this.damage.get(y * this.width + x)?.amount ?? 0;
     return { x, y, blockId: this.getBlockId(x, y), wallId: this.getWallId(x, y), damage };
+  }
+
+  /** When each block that grows was placed. */
+  get plants(): Plant[] {
+    return [...this.plantedAt].map(([index, plantedAt]) => ({
+      x: index % this.width,
+      y: Math.floor(index / this.width),
+      plantedAt,
+    }));
+  }
+
+  /** Takes that over from elsewhere, where the clock was this much behind. */
+  setPlants(plants: readonly Plant[], clockDifference = 0): void {
+    for (const { x, y, plantedAt } of plants) {
+      if (this.getBlock(x, y)?.grows) this.plantedAt.set(y * this.width + x, plantedAt + clockDifference);
+    }
+  }
+
+  /** How long ago a block that grows was placed, in ms. Forever, if that isn't known. */
+  getAge(x: number, y: number, now: number): number {
+    return now - (this.plantedAt.get(y * this.width + x) ?? -Infinity);
   }
 
   inBounds(x: number, y: number): boolean {
@@ -92,6 +116,7 @@ export class World {
     layer[index] = id;
     // What is behind a block doesn't repair it.
     if (layer === this.tiles || this.tiles[index] === AIR) this.damage.delete(index);
+    if (layer === this.tiles) this.plantedAt.delete(index);
   }
 
   /**
@@ -105,7 +130,7 @@ export class World {
     const index = y * this.width + x;
     // Rounded, as 5 times 1.4 should be 7 and not a tiny bit less.
     const amount = Math.round(((this.damage.get(index)?.amount ?? 0) + power) * 1000) / 1000;
-    if (amount >= block.hitPoints) {
+    if (amount >= block.getHitPoints(this.getAge(x, y, now))) {
       this.setId(block.layer === 'wall' ? this.walls : this.tiles, x, y, AIR);
       return 'broken';
     }
@@ -115,14 +140,16 @@ export class World {
 
   /**
    * Puts a block in its layer of a tile, so a wall can also go behind a block. Returns false if
-   * that layer isn't free.
+   * that layer isn't free, or the block needs another one below it. `now` is as for `hit`.
    */
-  place(x: number, y: number, id: number): boolean {
+  place(x: number, y: number, id: number, now: number): boolean {
     if (!this.inBounds(x, y)) return false;
     const isWall = getBlock(id)?.layer === 'wall';
     if ((isWall ? this.getWallId(x, y) : this.getBlockId(x, y)) !== AIR) return false;
+    if (!getBlock(id)?.fitsOn(this.getBlock(x, y + 1))) return false;
     if (isWall) this.setWallId(x, y, id);
     else this.setBlockId(x, y, id);
+    if (getBlock(id)?.grows) this.plantedAt.set(y * this.width + x, now);
     return true;
   }
 
@@ -134,6 +161,7 @@ export class World {
       });
     }
     this.damage.clear();
+    this.plantedAt.clear();
   }
 
   /** Restores blocks that haven't been hit for a while. Returns whether any were. */

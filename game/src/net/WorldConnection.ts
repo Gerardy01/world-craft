@@ -37,6 +37,8 @@ const FORWARDED = [
   'playerSwung',
   'itemDropped',
   'itemPickedUp',
+  'gemsDropped',
+  'gemsPickedUp',
   'access',
   'areaLock',
   'sign',

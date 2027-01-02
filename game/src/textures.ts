@@ -2,7 +2,9 @@ import Phaser from 'phaser';
 import type { Block } from './blocks/Block';
 import { ALL_BLOCKS } from './blocks/blocks';
 import { SHAPE_COUNT } from './blocks/smartTile';
+import { Tree } from './blocks/Tree';
 import { TILE_SIZE } from './config';
+import { TREE_CELLS } from './treePicture';
 import { ALONE, drawBlock, drawItemIcon, type GetImage } from './itemIcon';
 
 export const TILESET_KEY = 'blocks';
@@ -20,18 +22,21 @@ export function loadBlockImages(scene: Phaser.Scene): void {
   for (const path of paths) if (path) scene.load.image(path, path);
 }
 
-// The tileset is a grid. First come the blocks at the position of their id, then all
-// variants of each block that has those: the shapes of a smart block, or the frames of one that opens. Every tile has a border repeating its outermost pixels,
+// The tileset is a grid. First come the blocks, after one cell that stays empty, then all
+// variants of each block that has those: the shapes of a smart block, the frames of one that opens, or the cells of a tree. Every tile has a border repeating its outermost pixels,
 // so that at in-between zoom levels no line of a neighbouring tile shows.
 const TILESET_COLUMNS = 16;
 export const TILE_MARGIN = 1;
 export const TILE_SPACING = 2;
 
-function countVariants({ smartTile, opening }: Block): number {
+function countVariants(block: Block): number {
+  const { smartTile, opening } = block;
+  if (block instanceof Tree) return TREE_CELLS;
   return smartTile ? SHAPE_COUNT : (opening?.frames ?? 0);
 }
 
-let tileCount = Math.max(...ALL_BLOCKS.map((block) => block.id)) + 1;
+const positions = new Map(ALL_BLOCKS.map((block, index) => [block, index + 1]));
+let tileCount = ALL_BLOCKS.length + 1;
 /** Where the variants of each block start. */
 const firstVariants = new Map<Block, number>();
 for (const block of ALL_BLOCKS) {
@@ -42,7 +47,7 @@ const TILE_COUNT = tileCount;
 
 /** Position of a block in the tileset. Without a variant, how it looks on its own. */
 export function getTileIndex(block: Block, variant?: number): number {
-  return variant === undefined ? block.id : firstVariants.get(block)! + variant;
+  return variant === undefined ? positions.get(block)! : firstVariants.get(block)! + variant;
 }
 
 /** Every position of a block in the tileset. */

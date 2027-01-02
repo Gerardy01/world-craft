@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
+import type { Block } from './blocks/Block';
 import { TILE_SIZE } from './config';
 import { CRACK_COUNT, CRACKS_KEY, tilePosition, TILESET_KEY } from './textures';
 import type { TileArea } from './world/reach';
 import type { World } from './world/World';
 
-/** Draws a square on each tile in reach, cracks in damaged blocks, and a flash on each hit. */
+/** Draws the squares of the tiles in reach, cracks in damaged blocks, and a flash on each hit. */
 export class BlockOverlay {
   private readonly scene: Phaser.Scene;
   private readonly cracks: Phaser.GameObjects.Container;
@@ -16,11 +17,11 @@ export class BlockOverlay {
     this.reach = scene.add.graphics();
   }
 
-  drawReach(area: TileArea, world: World): void {
+  drawReach(area: TileArea, world: World, placing: Block): void {
     this.reach.clear().fillStyle(0xffffff, 0.12).lineStyle(2, 0xffffff, 0.45);
     for (let y = area.top; y <= area.bottom; y++) {
       for (let x = area.left; x <= area.right; x++) {
-        if (!world.inBounds(x, y)) continue;
+        if (!world.inBounds(x, y) || !placing.marksTile(world.getBlock(x, y), world.getBlock(x, y + 1))) continue;
         // Inset, so that neighbouring squares stay separate.
         const left = x * TILE_SIZE + 2;
         const top = y * TILE_SIZE + 2;

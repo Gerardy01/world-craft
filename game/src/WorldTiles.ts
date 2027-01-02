@@ -2,12 +2,16 @@ import type Phaser from 'phaser';
 import type { Block } from './blocks/Block';
 import { ALL_BLOCKS, getBlock } from './blocks/blocks';
 import { getShape } from './blocks/smartTile';
+import { Tree } from './blocks/Tree';
 import { TILE_SIZE } from './config';
 import { getTileIndex, getTileIndexes, isOpaque, TILE_MARGIN, TILE_SPACING, TILESET_KEY } from './textures';
+import { getTreeCell } from './treePicture';
 import type { World } from './world/World';
 
 /** Phaser's index for "no tile". */
 const EMPTY = -1;
+/** How often to look whether trees look different by now, in ms. */
+const GROW_INTERVAL = 500;
 
 /** Draws the blocks and walls of the world, and gives solid blocks their collision. */
 export class WorldTiles {
@@ -15,6 +19,7 @@ export class WorldTiles {
   readonly blockLayer: Phaser.Tilemaps.TilemapLayer;
   private readonly wallLayer: Phaser.Tilemaps.TilemapLayer;
   private readonly world: World;
+  private readonly scene: Phaser.Scene;
   private readonly isSolid: (block: Block, x: number, y: number) => boolean;
   /** Of blocks that aren't closed, by tile. */
   private readonly frames = new Map<string, number>();
@@ -22,6 +27,7 @@ export class WorldTiles {
   /** `isSolid` is for `membersOnly` blocks: whether the player collides with one at this tile. */
   constructor(scene: Phaser.Scene, world: World, isSolid: (block: Block, x: number, y: number) => boolean) {
     this.world = world;
+    this.scene = scene;
     this.isSolid = isSolid;
     // Walls first, so that they are drawn behind the blocks.
     this.wallLayer = this.createLayer(scene, (x, y) => this.wallIndex(x, y));
@@ -29,6 +35,12 @@ export class WorldTiles {
 
     this.blockLayer.setCollision(ALL_BLOCKS.filter((block) => block.solid).flatMap(getTileIndexes));
     this.refreshSolid();
+    scene.time.addEvent({ delay: GROW_INTERVAL, loop: true, callback: this.drawPlants, callbackScope: this });
+  }
+
+  /** Trees look different while they grow. */
+  private drawPlants(): void {
+    for (const { x, y } of this.world.plants) this.draw(x, y);
   }
 
   /** Call when what `isSolid` returns may have changed. */
@@ -123,6 +135,10 @@ export class WorldTiles {
     const block = blockAt(x, y);
     if (!block) return EMPTY;
     if (block.opening) return getTileIndex(block, this.frames.get(`${x},${y}`) ?? 0);
+    if (block instanceof Tree) {
+      const age = this.world.getAge(x, y, this.scene.time.now);
+      return getTileIndex(block, getTreeCell(block.getProgress(age)));
+    }
     if (!block.smartTile) return getTileIndex(block);
 
     // There are no edges along the border of the world.

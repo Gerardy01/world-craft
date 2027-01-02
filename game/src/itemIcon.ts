@@ -1,8 +1,10 @@
 import type { Block } from './blocks/Block';
 import { getBlock } from './blocks/blocks';
 import { getQuarters, getShape, SPRITE_CELLS, SPRITE_COLUMNS, SPRITE_ROWS } from './blocks/smartTile';
+import { Tree } from './blocks/Tree';
 import { TILE_SIZE } from './config';
 import { getEquipment } from './items/items';
+import { drawTree } from './treePicture';
 
 // Without Phaser, so that the menus can show items while the game isn't loaded.
 
@@ -33,7 +35,10 @@ export function drawBlock(getImage: GetImage, block: Block, variant: number, can
   const { image, smartTile, opening } = block;
   const single = image && getImage(image);
   const sheet = smartTile && getImage(smartTile);
-  if (single) {
+  if (single && block instanceof Tree) {
+    const { fruit } = block;
+    drawTree(ctx, single, variant, block, drawBlock(getImage, fruit, fruit.smartTile ? ALONE : 0));
+  } else if (single) {
     const w = single.width / (opening?.frames ?? 1);
     ctx.drawImage(single, variant * w, 0, w, single.height, 0, 0, TILE_SIZE, TILE_SIZE);
   } else if (sheet) {
@@ -76,11 +81,21 @@ export function drawItemIcon(getImage: GetImage, itemId: number, canvas = create
 export function loadItemIcon(itemId: number): HTMLCanvasElement {
   const canvas = createCanvas();
   const block = getBlock(itemId);
-  const path = getEquipment(itemId)?.image ?? block?.image ?? block?.smartTile;
-  const image = new Image();
-  image.onload = () => drawItemIcon(() => image, itemId, canvas);
-  image.onerror = () => drawItemIcon(() => undefined, itemId, canvas);
-  if (path) image.src = path;
-  else drawItemIcon(() => undefined, itemId, canvas);
+  const fruit = block instanceof Tree ? block.fruit : undefined;
+  const paths = [getEquipment(itemId)?.image, ...[block, fruit].map((other) => other?.image ?? other?.smartTile)];
+  void Promise.all(paths.filter((path) => path !== undefined).map(loadImage)).then((loaded) => {
+    const images = new Map(loaded);
+    drawItemIcon((path) => images.get(path), itemId, canvas);
+  });
   return canvas;
+}
+
+/** With its path. The image is undefined if it failed to load. */
+function loadImage(path: string): Promise<[string, HTMLImageElement | undefined]> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve([path, image]);
+    image.onerror = () => resolve([path, undefined]);
+    image.src = path;
+  });
 }

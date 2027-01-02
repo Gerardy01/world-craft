@@ -1,5 +1,6 @@
 import { DataTypes, Model } from 'sequelize';
-import type { SignText } from '@/game/protocol';
+import type { DroppedGem } from '@/game/gems/DroppedGems';
+import type { Plant, SignText } from '@/game/protocol';
 import type { DroppedItem } from '@/game/world/DroppedItems';
 import type Account from '@/models/account.model';
 import type { Ban } from '@/realtime/WorldOwnership';
@@ -25,7 +26,9 @@ class World extends Model {
   declare public blocks: number[];
   declare public walls: number[];
   declare public dropped_items: DroppedItem[];
+  declare public dropped_gems: DroppedGem[];
   declare public signs: SignText[];
+  declare public plants: Plant[];
   /** Who locked the world, if anyone */
   declare public admin_id: string | null;
   /** Accounts that may build there too */
@@ -50,7 +53,9 @@ World.init(
     blocks: { type: DataTypes.ARRAY(DataTypes.SMALLINT), allowNull: false },
     walls: { type: DataTypes.ARRAY(DataTypes.SMALLINT), allowNull: false },
     dropped_items: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    dropped_gems: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
     signs: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    plants: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
     admin_id: { type: DataTypes.UUID, allowNull: true },
     sub_admin_ids: { type: DataTypes.ARRAY(DataTypes.UUID), allowNull: false, defaultValue: [] },
     bans: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
