@@ -34,4 +34,26 @@ export const BLOCK_DATA = {
   },
   /** That players stand on it is up to the game, like all walking */
   woodenPlatform: { id: 10, name: 'wooden platform', hitPoints: 3, solid: false },
+  /** These make a part of the world someone's own: `size` is how many tiles wide, and it can cover that squared */
+  smallLock: {
+    id: 11,
+    name: 'small lock',
+    hitPoints: 8,
+    behaviors: [{ type: 'areaLock', size: 5 }],
+    drop: { mode: 'inventory' },
+  },
+  mediumLock: {
+    id: 12,
+    name: 'medium lock',
+    hitPoints: 10,
+    behaviors: [{ type: 'areaLock', size: 7 }],
+    drop: { mode: 'inventory' },
+  },
+  bigLock: {
+    id: 13,
+    name: 'big lock',
+    hitPoints: 12,
+    behaviors: [{ type: 'areaLock', size: 11 }],
+    drop: { mode: 'inventory' },
+  },
 } satisfies Record<string, BlockData>;

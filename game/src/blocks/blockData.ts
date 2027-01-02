@@ -97,4 +97,32 @@ export const BLOCK_DATA = {
     image: 'blocks/wooden-platform.png',
     color: { base: '#966234', edge: '#2b1a0e' },
   },
+  /** These make a part of the world someone's own. */
+  smallLock: {
+    id: 11,
+    name: 'small lock',
+    hitPoints: 8,
+    behaviors: [{ type: 'areaLock' }],
+    image: 'blocks/small-lock.png',
+    connects: false,
+    color: { base: '#d9793a', edge: '#3a1608' },
+  },
+  mediumLock: {
+    id: 12,
+    name: 'medium lock',
+    hitPoints: 10,
+    behaviors: [{ type: 'areaLock' }],
+    image: 'blocks/medium-lock.png',
+    connects: false,
+    color: { base: '#b4c2d6', edge: '#1e2638' },
+  },
+  bigLock: {
+    id: 13,
+    name: 'big lock',
+    hitPoints: 12,
+    behaviors: [{ type: 'areaLock' }],
+    image: 'blocks/big-lock.png',
+    connects: false,
+    color: { base: '#2fa8d8', edge: '#0c2a3a' },
+  },
 } satisfies Record<string, BlockData>;

@@ -1,5 +1,7 @@
 import type { Account } from '@/models';
 import type { WorldData } from '@/game/protocol';
+import type { AreaLockData } from '@/models/world.model';
+import type { AreaLock } from '@/realtime/AreaLocks';
 import { type Member, NO_OWNER, type WorldOwnership } from '@/realtime/WorldOwnership';
 import type { IAccountRepository } from '@/repositories/account.repository';
 import type { IWorldRepository } from '@/repositories/world.repository';
@@ -9,6 +11,7 @@ export interface StoredWorld {
   id: number;
   data: WorldData;
   ownership: WorldOwnership;
+  areaLocks: AreaLock[];
 }
 
 export interface IWorldService {
@@ -32,7 +35,7 @@ export class WorldService implements IWorldService {
     if (!world) throw new Error(`World ${name} could not be created`);
 
     const { id, width, height, spawn_x, spawn_y, blocks, walls, dropped_items } = world;
-    const { admin, sub_admin_ids, bans } = world;
+    const { admin, sub_admin_ids, bans, area_locks } = world;
     const coAdmins = admin ? await this.accountRepository.findNames(sub_admin_ids) : [];
     const spawn = { x: spawn_x, y: spawn_y };
     return {
@@ -42,7 +45,20 @@ export class WorldService implements IWorldService {
       ownership: admin
         ? { admin: toMember(admin), coAdmins: coAdmins.map(toMember), bans }
         : NO_OWNER,
+      areaLocks: await this.nameLocks(area_locks),
     };
+  }
+
+  /** Without the locks of accounts that were deleted, and those as members */
+  private async nameLocks(locks: AreaLockData[]): Promise<AreaLock[]> {
+    const ids = new Set(locks.flatMap(({ ownerId, memberIds }) => [ownerId, ...memberIds]));
+    const accounts = await this.accountRepository.findNames([...ids]);
+    const members = new Map(accounts.map((account) => [account.id, toMember(account)]));
+    return locks.flatMap(({ ownerId, memberIds, ...lock }) => {
+      const owner = members.get(ownerId);
+      if (!owner) return [];
+      return [{ ...lock, owner, members: memberIds.flatMap((id) => members.get(id) ?? []) }];
+    });
   }
 }
 

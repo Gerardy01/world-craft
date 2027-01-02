@@ -109,11 +109,14 @@ export class World {
   }
 
   /** A tile that a body (in pixels) is in, with a block that `matches`. */
-  findTile(body: TileArea, matches: (block: Block) => boolean): { x: number; y: number } | undefined {
+  findTile(
+    body: TileArea,
+    matches: (block: Block, x: number, y: number) => boolean,
+  ): { x: number; y: number } | undefined {
     for (let y = Math.floor(body.top / TILE_SIZE); y * TILE_SIZE < body.bottom; y++) {
       for (let x = Math.floor(body.left / TILE_SIZE); x * TILE_SIZE < body.right; x++) {
         const block = this.getBlock(x, y);
-        if (block && matches(block) && overlapsTile(body, x, y)) return { x, y };
+        if (block && matches(block, x, y) && overlapsTile(body, x, y)) return { x, y };
       }
     }
     return undefined;

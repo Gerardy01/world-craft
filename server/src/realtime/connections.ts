@@ -7,6 +7,7 @@ import { jwtProvider } from '@/provider';
 import { TokenBucket } from '@/realtime/limits';
 import type { PlayerSocket } from '@/realtime/WorldRoom';
 import type { Visit, WorldServer } from '@/realtime/WorldServer';
+import { AreaLockChangeSchema } from '@/schema/areaLock.schema';
 import { UsernameSchema } from '@/schema/account.schema';
 import { ChatTextSchema } from '@/schema/chat.schema';
 import { WorldNameSchema } from '@/schema/world.schema';
@@ -169,6 +170,17 @@ function handlePlayer(
   socket.on('lockBlock', (x, y, locked, done) => {
     if (!visit || !Number.isInteger(x) || !Number.isInteger(y)) return;
     if (typeof locked === 'boolean' && typeof done === 'function') done(visit.room.lockBlock(visit.player, x, y, locked));
+  });
+
+  socket.on('getAreaLock', (x, y, done) => {
+    if (!visit || !Number.isInteger(x) || !Number.isInteger(y) || typeof done !== 'function') return;
+    done(visit.room.getAreaLock(visit.player, x, y));
+  });
+
+  socket.on('changeAreaLock', (x, y, change, done) => {
+    if (!visit || !Number.isInteger(x) || !Number.isInteger(y) || typeof done !== 'function') return;
+    const parsed = AreaLockChangeSchema.safeParse(change);
+    done(parsed.success ? visit.room.changeAreaLock(visit.player, x, y, parsed.data) : null);
   });
 
   socket.on('ban', (playerId, done) => {

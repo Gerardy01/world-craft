@@ -3,10 +3,18 @@ import type { ApiClient } from '../api/ApiClient';
 import { Background, loadBackground } from '../Background';
 import type { TouchingPlayer } from '../blocks/behaviors';
 import type { Block } from '../blocks/Block';
-import { ALL_BLOCKS, getBlock } from '../blocks/blocks';
+import { getBlock } from '../blocks/blocks';
 import { CameraZoom } from '../CameraZoom';
 import type { Chat } from '../chat/Chat';
-import type { PlayerStatus, PlayerTag, TileState, TradeItem, WorldAccess, WorldSnapshot } from '../net/protocol';
+import type {
+  AreaLockInfo,
+  PlayerStatus,
+  PlayerTag,
+  TileState,
+  TradeItem,
+  WorldAccess,
+  WorldSnapshot,
+} from '../net/protocol';
 import { standingIn } from '../world/playerBox';
 import {
   PLAYER_DIE_TIME,
@@ -21,6 +29,7 @@ import { Character, loadCharacter } from '../entities/Character';
 import { Player } from '../entities/Player';
 import { BlockOverlay } from '../BlockOverlay';
 import { BlockWrenches } from '../BlockWrenches';
+import { AreaLockDialog } from '../friends/AreaLockDialog';
 import { BlockLockDialog } from '../friends/BlockLockDialog';
 import { Friends } from '../friends/Friends';
 import { FriendsMenu } from '../friends/FriendsMenu';
@@ -29,6 +38,7 @@ import { PlayerDialog } from '../friends/PlayerDialog';
 import { HitSmoke, loadHitSmoke } from '../HitSmoke';
 import { HitWind, loadHitWind } from '../HitWind';
 import { Inventory } from '../inventory/Inventory';
+import { LockedAreas } from '../LockedAreas';
 import type { WorldConnection, WorldEvents } from '../net/WorldConnection';
 import { AddItemDialog } from '../mod/AddItemDialog';
 import { ChangeNameDialog } from '../mod/ChangeNameDialog';
@@ -56,7 +66,8 @@ import { TouchControls } from '../ui/TouchControls';
 import { hideLoadingWhenWarm } from '../ui/warmUp';
 import { addBonuses, getItemName } from '../items/items';
 import type { PlayerStats } from '../items/stats';
-import { isSolidFor, mayHit, mayPlace } from '../world/access';
+import { getTileAccess, isSolidFor, mayHit, mayPlace, type TileAccess } from '../world/access';
+import { AreaLocks } from '../world/AreaLocks';
 import { getDropTile } from '../world/dropTile';
 import { DroppedItems } from '../world/DroppedItems';
 import { Health } from '../world/Health';
@@ -75,10 +86,22 @@ const ARRIVE_TIME = 1000;
 /** The most a single frame counts towards those, in ms. */
 const MAX_HELD_TIME = 50;
 
+/** A window about a block. */
+interface BlockDialog {
+  close(): void;
+  /** Called when players came, left, or may do something else now. */
+  updatePlayers?(): void;
+}
+
 type Controls = Record<
   'left' | 'right' | 'up' | 'down' | 'a' | 'd' | 'w' | 's' | 'space',
   Phaser.Input.Keyboard.Key
 >;
+
+/** The middle of a tile, in pixels. */
+function toTileCentre({ x, y }: Tile): { x: number; y: number } {
+  return { x: (x + 0.5) * TILE_SIZE, y: (y + 0.5) * TILE_SIZE };
+}
 
 export class GameScene extends Phaser.Scene {
   private background!: Background;
@@ -119,7 +142,10 @@ export class GameScene extends Phaser.Scene {
   private remotePlayers!: RemotePlayers;
   private connectionNotice!: ConnectionNotice;
   private toast!: Toast;
+  /** Without the area locks, see `getAccessAt`. */
   private access: WorldAccess;
+  private readonly areaLocks: AreaLocks;
+  private lockedAreas!: LockedAreas;
   private readonly friends: Friends;
   private readonly powers = new ModPowers(() => this.applyPowers());
   private modMenu!: ModMenu;
@@ -135,7 +161,9 @@ export class GameScene extends Phaser.Scene {
   private blockWrenches!: BlockWrenches;
   private openingBlocks!: OpeningBlocks;
   /** About a block, or already closed. */
-  private blockDialog?: LockDialog | BlockLockDialog;
+  private blockDialog?: BlockDialog;
+  /** Where that block is, and what the player could do there. */
+  private blockDialogFor?: Tile & { role: TileAccess['role'] };
   /** The player's own id in the world. */
   private playerId = 0;
   private online = true;
@@ -167,6 +195,8 @@ export class GameScene extends Phaser.Scene {
     this.tag = snapshot.you;
     this.friends = new Friends(api);
     this.world = World.fromData(snapshot.world);
+    this.areaLocks = new AreaLocks(snapshot.world.width);
+    this.areaLocks.reset(snapshot.areaLocks);
     this.droppedItems = new DroppedItems(snapshot.world.droppedItems);
   }
 
@@ -189,8 +219,14 @@ export class GameScene extends Phaser.Scene {
 
     // What is created first is drawn behind the rest.
     this.background = new Background(this, (this.world.spawn.y + 1) * TILE_SIZE);
-    this.tiles = new WorldTiles(this, this.world);
+    this.tiles = new WorldTiles(this, this.world, (block, x, y) => this.isClosedAt(block, x, y));
     this.droppedSprites = new DroppedItemSprites(this);
+    this.lockedAreas = new LockedAreas(
+      this,
+      this.areaLocks,
+      this.world.width,
+      ({ x, y }) => this.getAccessAt(x, y).role !== 'visitor',
+    );
     this.blockOverlay = new BlockOverlay(this);
     this.hitSmoke = new HitSmoke(this);
     this.sounds = new Sounds(this);
@@ -257,7 +293,7 @@ export class GameScene extends Phaser.Scene {
       {
         onSelect: () => {
           this.tileInput.cancel();
-          this.showWrenches();
+          this.showLocks();
         },
         onEquip: (itemId, equipped) => {
           if (this.online) this.connection.equip(itemId, equipped);
@@ -373,6 +409,7 @@ export class GameScene extends Phaser.Scene {
     this.remotePlayers.update(delta);
     this.openingBlocks.update(this.playerArea, this.remotePlayers.getShownBoxes(), delta);
     const { worldView } = this.cameras.main;
+    this.lockedAreas.update(worldView);
     this.droppedSprites.update(this.droppedItems, worldView, this.time.now);
     this.background.update(this.time.now, this.tiles.isSkyVisible(worldView));
   }
@@ -498,6 +535,16 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** What the player may do at a tile. */
+  private getAccessAt(x: number, y: number): TileAccess {
+    return getTileAccess(this.access, this.areaLocks.findCovering(x, y), this.areaLocks.othersHaveAny);
+  }
+
+  /** Whether the player can't pass through this block, which is at this tile. */
+  private isClosedAt(block: Block, x: number, y: number): boolean {
+    return isSolidFor(this.getAccessAt(x, y), block);
+  }
+
   /** The body of the player, in pixels. */
   private get playerArea(): TileArea {
     const { left, right, top, bottom } = this.player.body;
@@ -512,7 +559,8 @@ export class GameScene extends Phaser.Scene {
   private leaveClosedBlock(): void {
     const { left, top, width, height, center } = this.player.body;
     const mayBeInAny = this.powers.list.length > 0;
-    const isClosed = (block: Block) => (block.membersOnly || mayBeInAny) && isSolidFor(this.access, block);
+    const isClosed = (block: Block, x: number, y: number) =>
+      (block.membersOnly || mayBeInAny) && this.isClosedAt(block, x, y);
     const closed = this.world.findTile(this.playerArea, isClosed);
     if (!closed) return;
     const sides = [closed.x * TILE_SIZE - width, (closed.x + 1) * TILE_SIZE];
@@ -523,7 +571,7 @@ export class GameScene extends Phaser.Scene {
     const free = places.find(({ x, y }) => {
       const area = { left: x, right: x + width, top: y, bottom: y + height };
       const inWorld = x >= 0 && area.right <= this.world.width * TILE_SIZE;
-      return inWorld && !this.world.findTile(area, (block) => isSolidFor(this.access, block));
+      return inWorld && !this.world.findTile(area, (block, tileX, tileY) => this.isClosedAt(block, tileX, tileY));
     });
     const nearest = mayBeInAny ? this.findFreeTile(closed) : undefined;
     this.player.teleport(free ?? standingIn(nearest ?? this.world.spawn));
@@ -537,7 +585,7 @@ export class GameScene extends Phaser.Scene {
       for (let x = 0; x < this.world.width; x++) {
         const distance = Math.hypot(x - from.x, y - from.y);
         const block = this.world.getBlock(x, y);
-        if (distance >= nearestDistance || (block && isSolidFor(this.access, block))) continue;
+        if (distance >= nearestDistance || (block && this.isClosedAt(block, x, y))) continue;
         nearest = { x, y };
         nearestDistance = distance;
       }
@@ -588,27 +636,43 @@ export class GameScene extends Phaser.Scene {
   private wrench({ x, y }: Tile): void {
     const block = this.world.getBlock(x, y);
     block?.onWrench({
-      access: this.access,
+      access: this.getAccessAt(x, y),
       tell: (message) => this.toast.show(message),
-      manageWorld: () => this.openBlockDialog(() => new LockDialog(this.connection)),
+      manageWorld: () => this.openBlockDialog({ x, y }, () => new LockDialog(this.connection)),
+      manageArea: () =>
+        this.openBlockDialog(
+          { x, y },
+          () =>
+            new AreaLockDialog(block.name, {
+              get: () => this.connection.getAreaLock(x, y),
+              change: (change) => this.connection.changeAreaLock(x, y, change),
+            }),
+        ),
       manageLock: () =>
         this.openBlockDialog(
+          { x, y },
           () =>
             new BlockLockDialog(block.name, !!block.lock?.locked, (locked) => this.connection.lockBlock(x, y, locked)),
         ),
     });
   }
 
-  private openBlockDialog(create: () => LockDialog | BlockLockDialog): void {
+  private openBlockDialog({ x, y }: Tile, create: () => BlockDialog): void {
     this.blockDialog?.close();
     this.blockDialog = create();
+    this.blockDialogFor = { x, y, role: this.getAccessAt(x, y).role };
   }
 
-  /** The wrenches beside names and on blocks, for as long as the wrench is selected. */
-  private showWrenches(): void {
-    const { isWrenching } = this.inventoryPanel;
+  /**
+   * The wrenches beside names and on blocks, for as long as the wrench is selected. Then locked areas
+   * also stand out more, like for who is about to place another lock.
+   */
+  private showLocks(): void {
+    const { isWrenching, selectedBlock } = this.inventoryPanel;
     this.remotePlayers.showWrench(isWrenching);
-    this.blockWrenches.show(isWrenching ? this.access : undefined);
+    this.blockWrenches.show(isWrenching ? (x, y) => this.getAccessAt(x, y) : undefined);
+    const placing = selectedBlock === undefined ? undefined : getBlock(selectedBlock);
+    this.lockedAreas.setFilled(isWrenching || !!placing?.showsLockedAreas);
   }
 
   /** The tile that the middle of the player is in. */
@@ -673,7 +737,7 @@ export class GameScene extends Phaser.Scene {
    */
   private hit({ x, y }: Tile, turn: boolean): void {
     if (turn) this.player.faceColumn(x);
-    this.character.swing();
+    this.character.swing(toTileCentre({ x, y }));
     this.sounds.play('swing');
     this.hitWind.blow({ x, y }, this.player, this.player.facing);
     // Past the edge there is nothing for the server to know about.
@@ -681,15 +745,16 @@ export class GameScene extends Phaser.Scene {
 
     // Shown right away. The server does the same, and corrects this if it turned out differently.
     const block = this.world.getHitTarget(x, y);
+    const access = this.getAccessAt(x, y);
     if (!block?.solid && this.remotePlayers.isAt(x, y)) {
       this.puff({ x, y });
       this.sounds.play('shove');
-    } else if (block && mayHit(this.access, block, this.powers.has('buildAnywhere'))) {
+    } else if (block && mayHit(access, block, this.powers.has('buildAnywhere'))) {
       this.hitBlock({ x, y });
     } else if (block) {
       this.sounds.play('clank');
       this.toast.show(
-        (this.access.role !== 'visitor' && block.getHitRefusal(this.access)) || this.lockedMessage,
+        (access.role !== 'visitor' && block.getHitRefusal(access)) || this.getLockedMessage(access),
       );
     }
 
@@ -708,7 +773,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Another player hitting at a tile, whatever is there. */
   private showSwing(playerId: number, tile: Tile, facing: 1 | -1): void {
-    this.remotePlayers.swing(playerId);
+    this.remotePlayers.swing(playerId, toTileCentre(tile));
     const sprite = this.remotePlayers.getSprite(playerId);
     if (sprite) this.hitWind.blow(tile, sprite, facing);
     this.sounds.playFromOther('swing', (tile.x + 0.5) * TILE_SIZE, (tile.y + 0.5) * TILE_SIZE);
@@ -758,8 +823,8 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private get lockedMessage(): string {
-    return `This world belongs to ${this.access.owner}. You can't build here.`;
+  private getLockedMessage({ owner, covered }: TileAccess): string {
+    return `This ${covered ? 'area' : 'world'} belongs to ${owner}. You can't build here.`;
   }
 
   /** Smoke over a tile: a big cloud for something breaking, a small one for the rest. */
@@ -778,9 +843,10 @@ export class GameScene extends Phaser.Scene {
     const block = getBlock(blockId);
     if (!block) return false;
     const anywhere = this.powers.has('buildAnywhere');
-    if (!mayPlace(this.access, block, anywhere)) {
-      const isStranger = this.access.role === 'visitor' && !anywhere;
-      this.toast.show((!isStranger && block.getPlaceRefusal(this.access)) || this.lockedMessage);
+    const access = this.getAccessAt(x, y);
+    if (!mayPlace(access, block, anywhere)) {
+      const isStranger = access.role === 'visitor' && !anywhere;
+      this.toast.show((!isStranger && block.getPlaceRefusal(access, anywhere)) || this.getLockedMessage(access));
       return true;
     }
     if (block.solid && (overlapsTile(this.player.body, x, y) || this.remotePlayers.isAt(x, y))) return false;
@@ -894,6 +960,7 @@ export class GameScene extends Phaser.Scene {
         else if (access.role === 'owner') this.toast.show('This world is yours now!');
         else this.toast.show(`${access.owner} locked this world.`);
       },
+      areaLock: (x, y, lock) => this.showAreaLock(x, y, lock),
       chat: (id, text) => {
         const isMine = id === this.playerId;
         const tag = isMine ? this.tag : this.remotePlayers.getTag(id);
@@ -917,7 +984,7 @@ export class GameScene extends Phaser.Scene {
         this.remotePlayers.add(player);
         this.chat.addNotice(player, 'has joined the world.');
         this.sounds.play('door');
-        this.playerDialog?.updatePowers();
+        this.updateDialogs();
       },
       playerLeft: (id) => {
         const tag = this.remotePlayers.getTag(id);
@@ -926,12 +993,12 @@ export class GameScene extends Phaser.Scene {
           this.sounds.play('door');
         }
         this.remotePlayers.remove(id);
-        this.playerDialog?.updatePowers();
+        this.updateDialogs();
       },
       playerTag: (id, tag) => {
         if (id === this.playerId) this.showOwnTag(tag);
         else this.remotePlayers.setTag(id, tag);
-        this.playerDialog?.updatePowers();
+        this.updateDialogs();
       },
       playerPulled: (id, by, x, y) => {
         if (id !== this.playerId) {
@@ -1014,7 +1081,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Makes everything as it is on the server, except where the player is. */
-  private showSnapshot({ world, damaged, you, players, inventory, access, powers }: WorldSnapshot): void {
+  private showSnapshot({ world, damaged, you, players, inventory, access, areaLocks, powers }: WorldSnapshot): void {
     world.blocks.forEach((blockId, index) => {
       const x = index % world.width;
       const y = Math.floor(index / world.width);
@@ -1037,6 +1104,7 @@ export class GameScene extends Phaser.Scene {
     this.playerDialog?.close();
     this.remotePlayers.clear();
     for (const player of players) this.remotePlayers.add(player);
+    this.areaLocks.reset(areaLocks);
     this.showAccess(access);
   }
 
@@ -1047,20 +1115,44 @@ export class GameScene extends Phaser.Scene {
 
   /** What the player may do here, and whose name shows that the world is theirs. */
   private showAccess(access: WorldAccess): void {
-    // What it is about may no longer be up to this player.
-    if (access.role !== this.access.role) this.blockDialog?.close();
     this.access = access;
     if (access.owner === null) {
       this.showOwnTag({ ...this.tag, owner: false, coAdmin: false });
       this.remotePlayers.removeOwner();
     }
-    const membersOnly = ALL_BLOCKS.filter((block) => block.membersOnly);
-    this.tiles.setSolid(
-      membersOnly,
-      membersOnly.some((block) => isSolidFor(access, block)),
-    );
-    this.showWrenches();
+    this.updateAccess();
+  }
+
+  /** A lock for a part of the world that is new or different, or with null, gone. */
+  private showAreaLock(x: number, y: number, lock: AreaLockInfo | null): void {
+    const before = this.areaLocks.get(x, y);
+    this.areaLocks.set(x, y, lock);
+    this.updateAccess();
+    if (!lock) return;
+    if (lock.role === 'owner') {
+      this.lockedAreas.highlight(x, y);
+      if (!before) this.toast.show('This area is yours now! Use the wrench on the lock to change it.');
+    } else if (before && before.role !== lock.role) {
+      const isNew = lock.role === 'builder';
+      if (isNew) this.lockedAreas.highlight(x, y);
+      this.toast.show(isNew ? `${lock.owner} gave you access to their lock!` : `${lock.owner} took away your access.`);
+    }
+  }
+
+  /** Makes everything fit what the player may do at each tile. */
+  private updateAccess(): void {
+    // What it is about may no longer be up to this player.
+    const about = this.blockDialogFor;
+    if (about && this.getAccessAt(about.x, about.y).role !== about.role) this.blockDialog?.close();
+    this.tiles.refreshSolid();
+    this.showLocks();
+    this.updateDialogs();
+  }
+
+  /** Call when players came, left, or may do something else now. */
+  private updateDialogs(): void {
     this.playerDialog?.updatePowers();
+    this.blockDialog?.updatePlayers?.();
   }
 
   /** Without a connection the player is frozen, as nothing they do would count. */

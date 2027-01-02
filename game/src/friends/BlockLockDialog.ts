@@ -1,7 +1,7 @@
 import { ApiError } from '../api/ApiClient';
 import { createText, FriendDialog } from './FriendDialog';
 
-/** To lock or unlock a block, opened with the wrench on it. Only for the owner of the world and co-admins. */
+/** To lock or unlock a block, opened with the wrench on it. Only for those who may build there. */
 export class BlockLockDialog {
   private readonly dialog: FriendDialog;
   private readonly checkbox = document.createElement('input');
@@ -28,7 +28,7 @@ export class BlockLockDialog {
     const label = document.createElement('label');
     label.className = 'friend-checkbox';
     label.append(checkbox, 'Locked');
-    dialog.show(label, createText('While locked, only the owner and co-admins can pass through.', 'friend-note'));
+    dialog.show(label, createText('While locked, only players who can build here can pass through.', 'friend-note'));
   }
 
   close(): void {

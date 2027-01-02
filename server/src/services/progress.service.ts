@@ -23,8 +23,8 @@ export class ProgressService implements IProgressService {
     items: { accountId: string; stacks: ItemStack[] }[]
   ): Promise<void> {
     await sequelize.transaction(async (transaction) => {
-      for (const { id, data, ownership } of worlds) {
-        await this.worldRepository.update(id, data, ownership, transaction);
+      for (const { id, data, ownership, areaLocks } of worlds) {
+        await this.worldRepository.update(id, data, ownership, areaLocks, transaction);
       }
       for (const { accountId, stacks } of items) {
         await this.itemRepository.replaceAll(accountId, stacks, transaction);

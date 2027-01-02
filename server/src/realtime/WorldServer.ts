@@ -48,8 +48,8 @@ export class WorldServer {
     private roleService: IRoleService
   ) {
     this.rooms = new LoadingCache(async (name) => {
-      const { id, data, ownership } = await worldService.getOrCreateWorld(name);
-      return new WorldRoom(id, data, ownership);
+      const { id, data, ownership, areaLocks } = await worldService.getOrCreateWorld(name);
+      return new WorldRoom(id, data, ownership, areaLocks);
     });
     this.inventories = new LoadingCache(
       async (accountId) => new PlayerInventory(accountId, await itemService.getItems(accountId))
@@ -231,7 +231,12 @@ export class WorldServer {
     const inventories = this.inventories.loaded().filter(({ dirty }) => dirty);
     if (rooms.length === 0 && inventories.length === 0) return;
 
-    const worlds = rooms.map((room) => ({ id: room.id, data: room.getData(), ownership: room.ownership }));
+    const worlds = rooms.map((room) => ({
+      id: room.id,
+      data: room.getData(),
+      ownership: room.ownership,
+      areaLocks: room.locks,
+    }));
     const items = inventories.map(({ accountId, stacks }) => ({ accountId, stacks }));
     // Before saving, as more may change in the meantime
     for (const changed of [...rooms, ...inventories]) changed.dirty = false;

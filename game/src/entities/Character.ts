@@ -15,6 +15,7 @@ import {
 } from '../items/equipmentData';
 import { ALL_EQUIPMENT, getEquipment } from '../items/items';
 import { BACK_MOTIONS, type WornPose } from './backMotions';
+import type { Point } from './hitEffects';
 import { WornOverlay } from './WornOverlay';
 
 /** All body parts next to each other, each in the top left of a cell of this size in pixels. */
@@ -298,8 +299,9 @@ export class Character extends Phaser.GameObjects.Container {
     return slot === 'neck' && sprite === 'body' ? this.neckWear : this.parts[sprite];
   }
 
-  /** Swings the hand, for hitting or placing something. */
-  swing(): void {
+  /** Swings the hand, for hitting or placing something. With `hitAt`, what it wears can react to a hit there. */
+  swing(hitAt?: Point): void {
+    if (hitAt) for (const overlay of this.overlays) overlay.hit(hitAt);
     // Not starting over all the time when it is asked for faster than this.
     if (this.strike === undefined || this.strike > 0.5) this.strike = 0;
   }

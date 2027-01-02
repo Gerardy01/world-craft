@@ -1,5 +1,5 @@
 import { BLOCK_RESTORE_TIME } from '../config';
-import type { WorldAccess } from '../net/protocol';
+import type { TileAccess } from '../world/access';
 import type { SoundName } from '../Sounds';
 import {
   createBehavior,
@@ -41,10 +41,10 @@ export interface BlockData {
   solid?: boolean;
   /** For a block that isn't solid: whether players stand on top of it, while they pass through from all other sides. Defaults to false. */
   platform?: boolean;
-  /** Whether only the owner of the world and co-admins can pass through, see `isSolidFor`. Defaults to false. */
+  /** Whether only those who may build where it is can pass through, see `isSolidFor`. Defaults to false. */
   membersOnly?: boolean;
   /**
-   * For a block that the owner of the world can lock: whether this is its locked form, and the id of
+   * For a block that can be locked by those who may build where a lock is: whether this is its locked form, and the id of
    * its other form. The world only stores ids, so each form is a block of its own. The wrench works on both.
    */
   lock?: BlockLock;
@@ -111,22 +111,27 @@ export class Block {
     return this.breakable && !this.behaviors.some((behavior) => behavior.staysOnClear);
   }
 
+  /** Whether what is covered by locks stands out more for a player who is about to place it. */
+  get showsLockedAreas(): boolean {
+    return this.behaviors.some((behavior) => behavior.showsLockedAreas);
+  }
+
   /** Why what the block does keeps this player from hitting it, if it does. For all of the rules, see world/access.ts. */
-  getHitRefusal(access: WorldAccess): string | undefined {
+  getHitRefusal(access: TileAccess): string | undefined {
     return this.findRefusal((behavior) => behavior.refuseHit?.(access));
   }
 
   /** Same for placing it. */
-  getPlaceRefusal(access: WorldAccess): string | undefined {
-    return this.findRefusal((behavior) => behavior.refusePlace?.(access));
+  getPlaceRefusal(access: TileAccess, anywhere: boolean): string | undefined {
+    return this.findRefusal((behavior) => behavior.refusePlace?.(access, anywhere));
   }
 
-  mayHit(access: WorldAccess): boolean {
+  mayHit(access: TileAccess): boolean {
     return this.getHitRefusal(access) === undefined;
   }
 
-  mayPlace(access: WorldAccess): boolean {
-    return this.getPlaceRefusal(access) === undefined;
+  mayPlace(access: TileAccess, anywhere: boolean): boolean {
+    return this.getPlaceRefusal(access, anywhere) === undefined;
   }
 
   private findRefusal(ask: (behavior: BlockBehavior) => string | undefined): string | undefined {
@@ -148,7 +153,7 @@ export class Block {
   }
 
   /** Whether to show a player with the wrench that it does something here. */
-  showsWrench(access: WorldAccess): boolean {
+  showsWrench(access: TileAccess): boolean {
     return this.behaviors.some((behavior) => behavior.showsWrench?.(access));
   }
 

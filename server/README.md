@@ -70,7 +70,7 @@ To give someone a role:
 UPDATE accounts SET role_id = (SELECT id FROM roles WHERE name = 'superadmin') WHERE LOWER(username) = LOWER('SomeName');
 ```
 
-It counts from the next time they enter a world. What they switched on stays on from world to world, until the server stops. For the others an `invisible` player isn't in the world at all, and to their friends they are offline; they also don't pick up items, as those would be seen to vanish. With `changeName` a player goes by another name, which may be that of someone else, and without their role showing. That is only for show: accounts keep their username, and the lists of co-admins and bans, friends, and whose world it is go by that. So names don't say who someone is: use the player's number in the world (`PlayerPosition.id`). `clearWorld` empties the world the player is in, whoever owns it: all blocks, walls and dropped items, except what can't be broken and the world lock.
+It counts from the next time they enter a world. What they switched on stays on from world to world, until the server stops. For the others an `invisible` player isn't in the world at all, and to their friends they are offline; they also don't pick up items, as those would be seen to vanish. With `changeName` a player goes by another name, which may be that of someone else, and without their role showing. That is only for show: accounts keep their username, and the lists of co-admins and bans, friends, and whose world it is go by that. So names don't say who someone is: use the player's number in the world (`PlayerPosition.id`). `clearWorld` empties the world the player is in, whoever owns it: all blocks, walls and dropped items, except what can't be broken and locks.
 
 Worlds with players in them are kept in memory. Changes to worlds and items are saved together every 5 seconds and when the server stops, so a crash loses at most the last few seconds. This also means that only one server can run on a database at a time.
 
@@ -78,13 +78,24 @@ Worlds with players in them are kept in memory. Changes to worlds and items are 
 
 The live part of the server is in `src/realtime`, and the rules of the world in `src/game`. The game has its own copy of those rules: messages (`net/protocol.ts`), sizes, speeds and reach (`config.ts`), and the blocks, items and world in the folders of the same name. **Change both together**, or players see something else than what the server decides.
 
+### Area locks
+
+The small, medium and big lock make only a part of a world someone's own. Their `size` is in the block data: how many tiles wide the square is, and squared, the most tiles they can cover. Everything about them is in [`src/realtime/AreaLocks.ts`](src/realtime/AreaLocks.ts), which tiles they cover in [`src/game/world/lockArea.ts`](src/game/world/lockArea.ts), and they are saved in `worlds.area_locks`. Two locks never cover the same tile: the first one keeps it.
+
+- **Who may build there:** who placed the lock, everyone they gave access (`changeAreaLock`), and the owner of the world and co-admins. Inside, those can do all that someone can in their own world, like locking an entrance.
+- **The lock itself:** only who placed it can break it or change it, so not the owner of the world either. Moderators with `buildAnywhere` can break it.
+- **Its shape:** a square at first. With `blocks` it is the lock and the blocks and walls connected to it, nearest first. That is how it is at that moment: after building more, the player has to ask for it again.
+- **With a world lock:** in a world that is someone's own, only the owner can place area locks, not co-admins. Moderators with `buildAnywhere` can too. A world lock can't be placed while others have an area lock in the world.
+
+The rest of the code only asks what a player may do at a tile (`TileAccess` in `world/access.ts`), and not because of which lock.
+
 ### New blocks and items
 
 The rest of the code never asks which block or item it has, by name or id: it goes by what is in the data.
 
 - **Like one that exists:** only an entry in `blocks/blockData.ts` or `items/equipmentData.ts`, on both sides, and its PNG. `BlockData` and `EquipmentData` explain every setting.
 - **A new rule or event for a block:** a class in `blocks/behaviors.ts`, which the data names in `behaviors` and can give settings of its own. If the server has to know too, also in its `blocks/behaviors.ts`. Blocks combine any number of behaviors, so there is no class per block.
-- **A new way for something on the back to move:** a function in `game/src/entities/backMotions.ts`, named in `motion`. A moving picture over the player only needs an `overlay`.
+- **A new way for something on the back to move:** a function in `game/src/entities/backMotions.ts`, named in `motion`. A moving picture over the player only needs an `overlay`. What that shows when the player hits is its `hitEffect`: a new kind is a class in `hitEffects.ts` beside it.
 - **The ground of new worlds:** `GROUND` in `src/constants/world.ts`.
 
 `routes` → `controller` → `orchestration` (only for what needs several services) → `services` → `repositories` → `models`. The database schema is in `migrations`.

@@ -1,4 +1,4 @@
-import type { WorldAccess } from '../net/protocol';
+import type { TileAccess } from '../world/access';
 import type { Side } from '../world/reach';
 
 /** What a behavior can do to the player touching the block. */
@@ -19,11 +19,14 @@ export interface InteractingPlayer {
 
 /** What a behavior can do for the player using the wrench on the block. */
 export interface WrenchingPlayer {
-  readonly access: WorldAccess;
+  /** At the block. */
+  readonly access: TileAccess;
   /** Shows a short message. */
   tell(message: string): void;
   /** Opens the window about the world lock. */
   manageWorld(): void;
+  /** Opens the window about this lock for a part of the world. */
+  manageArea(): void;
   /** Opens the window to lock or unlock this block. */
   manageLock(): void;
 }
@@ -42,13 +45,15 @@ export interface Touch {
 export interface BlockBehavior {
   /** Whether clearing the world leaves the block there. */
   readonly staysOnClear?: boolean;
+  /** Whether what is covered by locks already stands out more, for a player who is about to place the block. */
+  readonly showsLockedAreas?: boolean;
   /**
-   * On top of the rules for every block in a world with an owner, see world/access.ts: returns
+   * On top of the rules for every block where a lock is, see world/access.ts: returns
    * what to tell a player who can't hit this.
    */
-  refuseHit?(access: WorldAccess): string | undefined;
-  /** Same for placing it. */
-  refusePlace?(access: WorldAccess): string | undefined;
+  refuseHit?(access: TileAccess): string | undefined;
+  /** Same for placing it. `anywhere` is for someone who may build in every world, as if it were theirs. */
+  refusePlace?(access: TileAccess, anywhere: boolean): string | undefined;
   /** Called on every physics step for as long as the player touches the block. */
   onTouch?(touch: Touch): void;
   /** Called when a player standing at the block presses hit. Instead of hitting something. */
@@ -56,7 +61,7 @@ export interface BlockBehavior {
   /** Called when a player uses the wrench on the block, from any distance. */
   onWrench?(player: WrenchingPlayer): void;
   /** Goes with `onWrench`: whether to show a player with the wrench that it does something here. */
-  showsWrench?(access: WorldAccess): boolean;
+  showsWrench?(access: TileAccess): boolean;
 }
 
 /** A behavior as written in the block data. */
@@ -65,7 +70,8 @@ export type BehaviorData =
   | { type: 'bounce' }
   | { type: 'kill' }
   | { type: 'exit' }
-  | { type: 'worldLock' };
+  | { type: 'worldLock' }
+  | { type: 'areaLock' };
 
 class HurtBehavior implements BlockBehavior {
   private readonly damage: number;
@@ -101,34 +107,65 @@ class ExitBehavior implements BlockBehavior {
 class WorldLockBehavior implements BlockBehavior {
   readonly staysOnClear = true;
 
-  refuseHit({ owner, role }: WorldAccess): string | undefined {
-    return role === 'owner' ? undefined : `Only ${owner} can remove the world lock.`;
+  refuseHit({ world }: TileAccess): string | undefined {
+    const allowed = world.owner === null || world.role === 'owner';
+    return allowed ? undefined : `Only ${world.owner} can remove the world lock.`;
   }
 
-  refusePlace({ owner }: WorldAccess): string | undefined {
-    return owner === null ? undefined : 'This world already has a lock.';
+  refusePlace({ world, othersHaveLocks }: TileAccess): string | undefined {
+    if (world.owner !== null) return 'This world already has a world lock.';
+    return othersHaveLocks ? 'Other players have locks here, so this world can\'t be yours.' : undefined;
   }
 
-  showsWrench({ role }: WorldAccess): boolean {
-    return role === 'owner';
+  showsWrench({ world }: TileAccess): boolean {
+    return world.role === 'owner';
   }
 
   onWrench(player: WrenchingPlayer): void {
-    if (player.access.role === 'owner') player.manageWorld();
+    if (player.access.world.role === 'owner') player.manageWorld();
+  }
+}
+
+/** Same for the part of the world around it. How much that is, is in the data of the server. */
+class AreaLockBehavior implements BlockBehavior {
+  readonly staysOnClear = true;
+  readonly showsLockedAreas = true;
+
+  /** Covering nothing, it is nobody's. */
+  refuseHit({ covered, owner, role }: TileAccess): string | undefined {
+    return !covered || role === 'owner' ? undefined : `Only ${owner} can remove this lock.`;
+  }
+
+  /** In someone's world, only they decide which parts are for others. */
+  refusePlace({ covered, world }: TileAccess, anywhere: boolean): string | undefined {
+    const allowed = world.owner === null || world.role === 'owner' || anywhere;
+    if (!allowed) return `Only ${world.owner} can place locks in this world.`;
+    return covered ? 'This area already has a lock.' : undefined;
+  }
+
+  showsWrench({ covered, role }: TileAccess): boolean {
+    return covered && role === 'owner';
+  }
+
+  onWrench(player: WrenchingPlayer): void {
+    const { covered, owner, role } = player.access;
+    if (!covered) return;
+    if (role === 'owner') player.manageArea();
+    else player.tell(`This lock belongs to ${owner}.`);
   }
 }
 
 /** For blocks with a `lock`, which get this by themselves. */
 export class LockableBehavior implements BlockBehavior {
   /** Also without an owner, to tell that there has to be one. */
-  showsWrench({ role }: WorldAccess): boolean {
+  showsWrench({ role }: TileAccess): boolean {
     return role !== 'visitor';
   }
 
   onWrench(player: WrenchingPlayer): void {
     const { owner, role } = player.access;
-    if (owner === null) player.tell('Nobody owns this world. Place a world lock first to lock this.');
-    else if (role === 'visitor') player.tell(`Only ${owner} and co-admins can lock or unlock this.`);
+    if (owner === null) player.tell('Nobody owns this place. Put down a lock first to lock this.');
+    else if (role === 'visitor') player.tell(`Only ${owner} and players with access can lock or unlock this.`);
     else player.manageLock();
   }
 }
@@ -146,5 +183,7 @@ export function createBehavior(data: BehaviorData): BlockBehavior {
       return new ExitBehavior();
     case 'worldLock':
       return new WorldLockBehavior();
+    case 'areaLock':
+      return new AreaLockBehavior();
   }
 }

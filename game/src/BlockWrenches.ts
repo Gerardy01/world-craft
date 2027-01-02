@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import { TILE_SIZE } from './config';
-import type { WorldAccess } from './net/protocol';
 import type { Tile } from './TileInput';
 import { createWrenchButton } from './ui/wrenchButton';
+import type { TileAccess } from './world/access';
 import type { World } from './world/World';
 
 /** The wrenches on the blocks that one can be used on. HTML over the game, like the ones beside names. */
@@ -12,8 +12,8 @@ export class BlockWrenches {
   private readonly onPress: (tile: Tile) => void;
   /** Those in view, by tile and block. */
   private readonly buttons = new Map<string, HTMLButtonElement>();
-  /** Of the player, or undefined if the wrench isn't selected. */
-  private access?: WorldAccess;
+  /** What the player may do at a tile. Undefined if the wrench isn't selected. */
+  private getAccess?: (x: number, y: number) => TileAccess;
 
   constructor(scene: Phaser.Scene, world: World, onPress: (tile: Tile) => void) {
     this.scene = scene;
@@ -27,19 +27,19 @@ export class BlockWrenches {
     });
   }
 
-  /** Shows the wrenches for a player with this access, or without that, none. */
-  show(access: WorldAccess | undefined): void {
-    this.access = access;
+  /** Shows the wrenches for a player with this access at each tile, or without that, none. */
+  show(getAccess: ((x: number, y: number) => TileAccess) | undefined): void {
+    this.getAccess = getAccess;
   }
 
   private draw(): void {
     const inView = new Set<string>();
     const { worldView, zoom } = this.scene.cameras.main;
     const toTile = (px: number) => Math.floor(px / TILE_SIZE);
-    for (let y = toTile(worldView.top); this.access && y <= toTile(worldView.bottom); y++) {
+    for (let y = toTile(worldView.top); this.getAccess && y <= toTile(worldView.bottom); y++) {
       for (let x = toTile(worldView.left); x <= toTile(worldView.right); x++) {
         const block = this.world.getBlock(x, y);
-        if (!block?.showsWrench(this.access)) continue;
+        if (!block?.showsWrench(this.getAccess(x, y))) continue;
         const key = `${x},${y},${block.id}`;
         inView.add(key);
         const left = ((x + 0.5) * TILE_SIZE - worldView.x) * zoom;

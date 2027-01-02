@@ -1,5 +1,7 @@
 import { io, type Socket } from 'socket.io-client';
 import {
+  type AreaLockChange,
+  type AreaLockDetails,
   type ClientEvents,
   type KickReason,
   type Permission,
@@ -36,6 +38,7 @@ const FORWARDED = [
   'itemDropped',
   'itemPickedUp',
   'access',
+  'areaLock',
   'chat',
   'inventory',
   'tradeAsked',
@@ -203,6 +206,20 @@ export class WorldConnection {
   async lockBlock(x: number, y: number, locked: boolean): Promise<void> {
     const done = await this.ask((socket) => socket.emitWithAck('lockBlock', x, y, locked));
     if (!done) throw ApiError.fromCode('WORLD004');
+  }
+
+  /** About a lock for a part of the world. Only for who placed it. */
+  async getAreaLock(x: number, y: number): Promise<AreaLockDetails> {
+    const details = await this.ask((socket) => socket.emitWithAck('getAreaLock', x, y));
+    if (!details) throw ApiError.fromCode('WORLD005');
+    return details;
+  }
+
+  /** Returns how the lock is afterwards. */
+  async changeAreaLock(x: number, y: number, change: AreaLockChange): Promise<AreaLockDetails> {
+    const details = await this.ask((socket) => socket.emitWithAck('changeAreaLock', x, y, change));
+    if (!details) throw ApiError.fromCode('WORLD005');
+    return details;
   }
 
   async ban(playerId: number): Promise<void> {

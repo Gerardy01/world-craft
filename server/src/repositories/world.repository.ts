@@ -1,6 +1,8 @@
 import type { Transaction } from 'sequelize';
 import type { WorldData } from '@/game/protocol';
 import { Account, World } from '@/models';
+import type { AreaLockData } from '@/models/world.model';
+import type { AreaLock } from '@/realtime/AreaLocks';
 import type { WorldOwnership } from '@/realtime/WorldOwnership';
 
 export interface IWorldRepository {
@@ -9,7 +11,13 @@ export interface IWorldRepository {
   /** Does nothing if a world with this name exists */
   createIfMissing(name: string, layout: Omit<WorldData, 'name' | 'droppedItems'>): Promise<void>;
   /** Saves the parts of a world that can change */
-  update(id: number, data: WorldData, ownership: WorldOwnership, transaction: Transaction): Promise<void>;
+  update(
+    id: number,
+    data: WorldData,
+    ownership: WorldOwnership,
+    areaLocks: readonly AreaLock[],
+    transaction: Transaction
+  ): Promise<void>;
 }
 
 export class WorldRepository implements IWorldRepository {
@@ -33,6 +41,7 @@ export class WorldRepository implements IWorldRepository {
     id: number,
     { blocks, walls, droppedItems }: WorldData,
     { admin, coAdmins, bans }: WorldOwnership,
+    areaLocks: readonly AreaLock[],
     transaction: Transaction
   ): Promise<void> {
     await World.update(
@@ -43,8 +52,13 @@ export class WorldRepository implements IWorldRepository {
         admin_id: admin?.id ?? null,
         sub_admin_ids: coAdmins.map((member) => member.id),
         bans,
+        area_locks: areaLocks.map(toData),
       },
       { where: { id }, transaction }
     );
   }
+}
+
+function toData({ x, y, size, owner, members, tiles }: AreaLock): AreaLockData {
+  return { x, y, size, ownerId: owner.id, memberIds: members.map(({ id }) => id), tiles: [...tiles] };
 }

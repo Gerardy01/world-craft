@@ -15,24 +15,36 @@ export class WorldTiles {
   readonly blockLayer: Phaser.Tilemaps.TilemapLayer;
   private readonly wallLayer: Phaser.Tilemaps.TilemapLayer;
   private readonly world: World;
+  private readonly isSolid: (block: Block, x: number, y: number) => boolean;
   /** Of blocks that aren't closed, by tile. */
   private readonly frames = new Map<string, number>();
 
-  constructor(scene: Phaser.Scene, world: World) {
+  /** `isSolid` is for `membersOnly` blocks: whether the player collides with one at this tile. */
+  constructor(scene: Phaser.Scene, world: World, isSolid: (block: Block, x: number, y: number) => boolean) {
     this.world = world;
+    this.isSolid = isSolid;
     // Walls first, so that they are drawn behind the blocks.
     this.wallLayer = this.createLayer(scene, (x, y) => this.wallIndex(x, y));
     this.blockLayer = this.createLayer(scene, (x, y) => this.blockIndex(x, y));
 
-    this.setSolid(
-      ALL_BLOCKS.filter((block) => block.solid),
-      true,
-    );
+    this.blockLayer.setCollision(ALL_BLOCKS.filter((block) => block.solid).flatMap(getTileIndexes));
+    this.refreshSolid();
   }
 
-  /** Whether players collide with these blocks. */
-  setSolid(blocks: Block[], solid: boolean): void {
-    this.blockLayer.setCollision(blocks.flatMap(getTileIndexes), solid);
+  /** Call when what `isSolid` returns may have changed. */
+  refreshSolid(): void {
+    for (let y = 0; y < this.world.height; y++) {
+      for (let x = 0; x < this.world.width; x++) this.updateSolid(x, y);
+    }
+  }
+
+  /** Phaser only knows about kinds of blocks that are solid everywhere. */
+  private updateSolid(x: number, y: number): void {
+    const block = this.world.getBlock(x, y);
+    if (!block?.membersOnly) return;
+    const tile = this.blockLayer.getTileAt(x, y);
+    const solid = this.isSolid(block, x, y);
+    if (tile && tile.collides !== solid) tile.setCollision(solid);
   }
 
   /** Shows a block that opens this far open, see BlockOpening. */
@@ -94,6 +106,7 @@ export class WorldTiles {
     if ((layer.getTileAt(x, y)?.index ?? EMPTY) === index) return;
     if (index === EMPTY) layer.removeTileAt(x, y);
     else layer.putTileAt(index, x, y);
+    if (layer === this.blockLayer) this.updateSolid(x, y);
   }
 
   private blockIndex(x: number, y: number): number {

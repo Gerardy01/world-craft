@@ -1,6 +1,6 @@
 import { createBehavior, type BehaviorData, type BlockBehavior, type ChangingWorld } from '@/game/blocks/behaviors';
 import { BLOCK_RESTORE_TIME } from '@/game/config';
-import type { WorldAccess } from '@/game/protocol';
+import type { TileAccess } from '@/game/world/access';
 
 /** 'wall' blocks are the background: behind the normal blocks, and never in anyone's way. */
 export type BlockLayer = 'block' | 'wall';
@@ -34,10 +34,10 @@ export interface BlockData {
   layer?: BlockLayer;
   /** Whether players collide with the block. Defaults to true, except for walls. */
   solid?: boolean;
-  /** Whether only the owner of the world and co-admins can pass through. Defaults to false. */
+  /** Whether only those who may build where it is can pass through. Defaults to false. */
   membersOnly?: boolean;
   /**
-   * For a block that the owner of the world can lock: whether this is its locked form, and the id of
+   * For a block that can be locked by those who may build where a lock is: whether this is its locked form, and the id of
    * its other form. The world only stores ids, so each form is a block of its own.
    */
   lock?: BlockLock;
@@ -86,13 +86,13 @@ export class Block {
   }
 
   /** Whether what the block does lets this player hit it. For all of the rules, see world/access.ts. */
-  mayHit(access: WorldAccess): boolean {
+  mayHit(access: TileAccess): boolean {
     return this.behaviors.every((behavior) => behavior.mayHit?.(access) ?? true);
   }
 
   /** Same for placing it. */
-  mayPlace(access: WorldAccess): boolean {
-    return this.behaviors.every((behavior) => behavior.mayPlace?.(access) ?? true);
+  mayPlace(access: TileAccess, anywhere: boolean): boolean {
+    return this.behaviors.every((behavior) => behavior.mayPlace?.(access, anywhere) ?? true);
   }
 
   onPlace(world: ChangingWorld): void {

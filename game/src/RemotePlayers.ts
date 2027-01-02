@@ -129,9 +129,9 @@ export class RemotePlayers {
     player?.character.talk(message);
   }
 
-  /** Shows a player hitting or placing something. */
-  swing(id: number): void {
-    this.players.get(id)?.character.swing();
+  /** Shows a player hitting at a position, in pixels, or without one, placing something. */
+  swing(id: number, hitAt?: { x: number; y: number }): void {
+    this.players.get(id)?.character.swing(hitAt);
   }
 
   /** Shows a player getting hurt, or dying of it. */

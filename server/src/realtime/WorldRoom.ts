@@ -4,6 +4,8 @@ import { getBlock } from '@/game/blocks/blocks';
 import { TILE_SIZE } from '@/game/config';
 import { addBonuses } from '@/game/items/items';
 import type {
+  AreaLockChange,
+  AreaLockDetails,
   ClientEvents,
   Permission,
   PlayerInfo,
@@ -12,16 +14,18 @@ import type {
   PlayerTag,
   ServerEvents,
   TileState,
+  WorldAccess,
   WorldData,
   WorldMembers,
   WorldSnapshot,
 } from '@/game/protocol';
 import { type DroppedItem, DroppedItems } from '@/game/world/DroppedItems';
-import { mayHit, mayPlace } from '@/game/world/access';
+import { getTileAccess, mayHit, mayPlace, type TileAccess } from '@/game/world/access';
 import { getDropTile } from '@/game/world/dropTile';
 import { getPlayerBox, standingIn } from '@/game/world/playerBox';
 import { getReach, isInArea, overlapsTile } from '@/game/world/reach';
 import { World } from '@/game/world/World';
+import { type AreaLock, AreaLocks, getLockRole, toLockInfo } from '@/realtime/AreaLocks';
 import { type TradeParty, Trades } from '@/realtime/Trades';
 import { MovementLimit, TokenBucket } from '@/realtime/limits';
 import { type Ban, getAccess, getActiveBans, type Member, NO_OWNER, type WorldOwnership } from '@/realtime/WorldOwnership';
@@ -69,6 +73,7 @@ export class WorldRoom {
 
   private world: World;
   private items: DroppedItems;
+  private areaLocks: AreaLocks;
   private players = new Map<number, RoomPlayer>();
   private nextPlayerId = 1;
   /** Players to tell the others about, see `sendMoves` */
@@ -79,10 +84,12 @@ export class WorldRoom {
   constructor(
     readonly id: number,
     private data: WorldData,
-    private owners: WorldOwnership
+    private owners: WorldOwnership,
+    areaLocks: readonly AreaLock[]
   ) {
     this.world = World.fromData(data);
     this.items = new DroppedItems(data.droppedItems);
+    this.areaLocks = new AreaLocks(this.world, areaLocks, (x, y) => this.announceLock(x, y));
   }
 
   get name(): string {
@@ -91,6 +98,10 @@ export class WorldRoom {
 
   get ownership(): WorldOwnership {
     return this.owners;
+  }
+
+  get locks(): AreaLock[] {
+    return this.areaLocks.all;
   }
 
   get isEmpty(): boolean {
@@ -151,6 +162,7 @@ export class WorldRoom {
         .map((other) => this.toInfo(other)),
       inventory: player.inventory.stacks,
       access: getAccess(this.owners, player.accountId),
+      areaLocks: this.areaLocks.all.map((lock) => toLockInfo(lock, player.accountId)),
       powers: player.powers.list,
     };
   }
@@ -188,7 +200,7 @@ export class WorldRoom {
     const block = this.world.getHitTarget(x, y);
     // Whoever is there takes the hit, rather than the wall behind them
     const shoved = block?.solid ? [] : this.playersInTheWay(player, x, y).filter((other) => other !== player);
-    const access = getAccess(this.owners, player.accountId);
+    const access = this.getAccessAt(player, x, y);
     if (!block || shoved.length > 0 || !mayHit(access, block, player.powers.has('buildAnywhere'))) {
       const shovedIds = shoved.map(({ id }) => id);
       const send = (other: PlayerSocket) => other.emit('playerSwung', player.id, x, y, player.facing, shovedIds);
@@ -204,7 +216,7 @@ export class WorldRoom {
     this.broadcast((other) => other.emit('tile', tile, true, player.id), player);
     if (result === 'broken') {
       this.dirty = true;
-      block.onBreak(this.changesBy(player));
+      block.onBreak(this.changesBy(player, x, y));
       const { itemId, count, mode } = block.drop;
       // Whatever doesn't go into their items ends up on the ground
       const given = mode === 'inventory' ? this.give(player, itemId, count) : 0;
@@ -220,16 +232,18 @@ export class WorldRoom {
       this.dirty = true;
       const tile = this.world.getTile(x, y);
       this.broadcast((other) => other.emit('tile', tile, false, player.id), player);
-      getBlock(blockId)?.onPlace(this.changesBy(player));
+      getBlock(blockId)?.onPlace(this.changesBy(player, x, y));
     }
     return this.world.getTile(x, y);
   }
 
-  /** What a block that this player placed or broke can do to the world */
-  private changesBy({ accountId, name }: RoomPlayer): ChangingWorld {
+  /** What a block that this player placed or broke at a tile can do to the world */
+  private changesBy({ accountId, name }: RoomPlayer, x: number, y: number): ChangingWorld {
     return {
       claim: () => this.setOwners({ admin: { id: accountId, name }, coAdmins: [], bans: [] }),
       release: () => this.setOwners(NO_OWNER),
+      claimArea: (size) => this.areaLocks.add(x, y, size, { id: accountId, name }),
+      releaseArea: () => this.areaLocks.remove(x, y),
     };
   }
 
@@ -340,13 +354,52 @@ export class WorldRoom {
   /** Returns false if this player can't do that, or it is not a block that can be locked */
   lockBlock(player: RoomPlayer, x: number, y: number, locked: boolean): boolean {
     const lock = this.world.getBlock(x, y)?.lock;
-    if (!lock || !this.mayManage(player)) return false;
+    if (!lock || !this.mayManage(player, this.getAccessAt(player, x, y))) return false;
     if (lock.locked === locked) return true;
     this.world.setBlockId(x, y, lock.otherId);
     this.dirty = true;
     const tile = this.world.getTile(x, y);
     this.broadcast((other) => other.emit('blockLocked', tile));
     return true;
+  }
+
+  /** Null for who isn't the owner of an area lock there */
+  getAreaLock(player: RoomPlayer, x: number, y: number): AreaLockDetails | null {
+    const lock = this.areaLocks.get(x, y);
+    if (!lock || lock.owner.id !== player.accountId) return null;
+    const others = [...this.players.values()].filter(
+      (other) => !isHidden(other) && this.getAccessAt(other, x, y).role === 'visitor'
+    );
+    return {
+      size: lock.size,
+      covered: lock.tiles.length,
+      members: lock.members.map(({ name }) => name),
+      others: others.map((other) => ({ id: other.id, name: getShownName(other) })),
+    };
+  }
+
+  /** Returns how the lock is afterwards, or null if this player can't do that */
+  changeAreaLock(player: RoomPlayer, x: number, y: number, change: AreaLockChange): AreaLockDetails | null {
+    const lock = this.areaLocks.get(x, y);
+    if (!lock || lock.owner.id !== player.accountId || !player.changes.take()) return null;
+    switch (change.type) {
+      case 'shape':
+        this.areaLocks.reshape(lock, change.shape);
+        break;
+      case 'give': {
+        const target = this.findOther(player, change.playerId);
+        if (!target) return null;
+        const { accountId: id, name } = target;
+        this.areaLocks.setMembers(lock, [...lock.members.filter((member) => member.id !== id), { id, name }]);
+        break;
+      }
+      case 'take':
+        this.areaLocks.setMembers(
+          lock,
+          lock.members.filter(({ name }) => name !== change.name)
+        );
+    }
+    return this.getAreaLock(player, x, y);
   }
 
   /** Undefined if they may enter */
@@ -480,7 +533,7 @@ export class WorldRoom {
   private canPlace(player: RoomPlayer, x: number, y: number, blockId: number): boolean {
     const block = getBlock(blockId);
     if (!block || !this.canReach(player, x, y) || player.inventory.count(blockId) === 0) return false;
-    const access = getAccess(this.owners, player.accountId);
+    const access = this.getAccessAt(player, x, y);
     if (!mayPlace(access, block, player.powers.has('buildAnywhere'))) return false;
     return !block.solid || this.playersInTheWay(player, x, y).length === 0;
   }
@@ -492,19 +545,27 @@ export class WorldRoom {
     );
   }
 
+  private getAccessAt({ accountId }: RoomPlayer, x: number, y: number): TileAccess {
+    const lock = this.areaLocks.findCovering(x, y);
+    return getTileAccess(
+      getAccess(this.owners, accountId),
+      lock && { owner: lock.owner.name, role: getLockRole(lock, accountId) },
+      this.areaLocks.othersHaveAny(accountId)
+    );
+  }
+
   private isOwner({ accountId }: RoomPlayer): boolean {
     return this.owners.admin?.id === accountId;
   }
 
-  /** Whether a player can use the wrench now, for what both the owner and co-admins can do */
-  private mayManage(player: RoomPlayer): boolean {
-    const { owner, role } = getAccess(this.owners, player.accountId);
+  /** Whether a player can use the wrench now, for what the owner and everyone else with access can do */
+  private mayManage(player: RoomPlayer, { owner, role }: WorldAccess): boolean {
     return owner !== null && role !== 'visitor' && player.changes.take();
   }
 
-  /** Same for using it on another player. Nobody can on the owner. */
+  /** Same for using it on another player, which is only for the owner of the world and co-admins. Nobody can on the owner. */
   private mayCommand(player: RoomPlayer, target: RoomPlayer): boolean {
-    return !this.isOwner(target) && this.mayManage(player);
+    return !this.isOwner(target) && this.mayManage(player, getAccess(this.owners, player.accountId));
   }
 
   /** Undefined too if they are hidden */
@@ -538,6 +599,15 @@ export class WorldRoom {
     const tag = this.getTag(player);
     player.socket.emit('playerTag', player.id, tag);
     this.broadcastAbout(player, (other) => other.emit('playerTag', player.id, tag));
+  }
+
+  /** Tells everyone what the area lock at a tile is now, if there still is one */
+  private announceLock(x: number, y: number): void {
+    this.dirty = true;
+    const lock = this.areaLocks.get(x, y);
+    for (const { socket, accountId } of this.players.values()) {
+      socket.emit('areaLock', x, y, lock ? toLockInfo(lock, accountId) : null);
+    }
   }
 
   private setOwners(owners: WorldOwnership): void {

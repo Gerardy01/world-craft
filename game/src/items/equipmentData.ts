@@ -34,6 +34,15 @@ export interface HeldEquipmentData extends BaseEquipmentData {
 /** How something on the back moves: like wings, or hanging down and blown by the wind. See BACK_MOTIONS. */
 export type BackMotion = 'flap' | 'hang';
 
+/** What an overlay shows when the player hits, see hitEffects.ts. A 'stream' goes to what they hit, like breathing fire. */
+export interface HitEffectData {
+  type: 'stream';
+  /** PNG in the `public` folder: a row of frames of 16x16, from a fresh puff to one falling apart. */
+  image: string;
+  /** The pixel of the overlay's frames that it comes from. */
+  from: { x: number; y: number };
+}
+
 /** A moving picture in front of a player, drawn for one facing right. */
 export interface OverlayData {
   /** PNG in the `public` folder: a row of frames of this size, in pixels, that keep repeating. */
@@ -50,6 +59,7 @@ export interface OverlayData {
   float: number;
   /** How much larger it gets for a moment by jumping in the air: 0.5 is half its size on top. */
   growth: number;
+  hitEffect?: HitEffectData;
 }
 
 /** Something to wear. */
@@ -309,6 +319,8 @@ export const EQUIPMENT_DATA = {
       above: 4,
       float: 1,
       growth: 0.18,
+      // From its mouth
+      hitEffect: { type: 'stream', image: 'effects/red-fire.png', from: { x: 54, y: 24 } },
     },
   },
   anubisMask: {

@@ -117,6 +117,40 @@ export interface WorldAccess {
   role: 'owner' | 'builder' | 'visitor';
 }
 
+/** A lock that makes a part of the world someone's own. Never covers what another one does. */
+export interface AreaLockInfo {
+  /** Tile of the lock. */
+  x: number;
+  y: number;
+  /** Name of the player who placed it. */
+  owner: string;
+  /** What it allows this player. A builder can do all but touch the lock. */
+  role: WorldAccess['role'];
+  /** The tiles it covers, by index as in WorldData. */
+  tiles: number[];
+}
+
+/** A square around the lock, or only the blocks and walls that are connected to it. */
+export type AreaShape = 'square' | 'blocks';
+
+/** What the owner of a lock can change about it. To `give` access goes by player, to `take` it by their own name. */
+export type AreaLockChange =
+  | { type: 'shape'; shape: AreaShape }
+  | { type: 'give'; playerId: number }
+  | { type: 'take'; name: string };
+
+/** What the owner of a lock sees about it. */
+export interface AreaLockDetails {
+  /** Width of the square, in tiles. It never covers more tiles than are in that. */
+  size: number;
+  /** How many tiles it covers. */
+  covered: number;
+  /** Names of those with access, also if they aren't here. */
+  members: string[];
+  /** The players who are here and can't build there yet. */
+  others: { id: number; name: string }[];
+}
+
 /** All there is to know when entering a world. After that, only changes are sent. */
 export interface WorldSnapshot {
   world: WorldData;
@@ -127,6 +161,7 @@ export interface WorldSnapshot {
   players: PlayerInfo[];
   inventory: ItemStack[];
   access: WorldAccess;
+  areaLocks: AreaLockInfo[];
   /** Empty for most players. */
   powers: Power[];
 }
@@ -244,9 +279,18 @@ export interface ClientEvents {
   kill(playerId: number, done: (ok: boolean) => void): void;
   /** Puts a player out for an hour. */
   ban(playerId: number, done: (ok: boolean) => void): void;
-  /** Locks or unlocks a block, see BlockLock. */
+  /** Locks or unlocks a block, see BlockLock. Also for those who may build in the area it is in. */
   lockBlock(x: number, y: number, locked: boolean, done: (ok: boolean) => void): void;
-  /** This and the ones below are only for the owner. Makes a player who is here a co-admin, or no longer one. */
+  /** About the AreaLockInfo at a tile, for who placed it. Others get null. */
+  getAreaLock(x: number, y: number, done: (details: AreaLockDetails | null) => void): void;
+  /** The answer is how it is afterwards, or null if that was not possible. */
+  changeAreaLock(
+    x: number,
+    y: number,
+    change: AreaLockChange,
+    done: (details: AreaLockDetails | null) => void
+  ): void;
+  /** This and the ones below are only for the owner of the world. Makes a player who is here a co-admin, or no longer one. */
   setCoAdmin(playerId: number, coAdmin: boolean, done: (ok: boolean) => void): void;
   /** Same for someone who may not be here, by their own name. */
   removeCoAdmin(name: string, done: (ok: boolean) => void): void;
@@ -270,6 +314,8 @@ export interface ServerEvents {
   itemPickedUp(itemId: number, playerId: number): void;
   /** The world was locked, its lock was removed, or the player became a co-admin or no longer is one. */
   access(access: WorldAccess): void;
+  /** The lock at a tile is new or different, or with null, gone. */
+  areaLock(x: number, y: number, lock: AreaLockInfo | null): void;
   /** Any player said something, also this one. It isn't saved anywhere. */
   chat(playerId: number, text: string): void;
   /** The player's own items. */

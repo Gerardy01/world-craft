@@ -4,6 +4,16 @@ import type Account from '@/models/account.model';
 import type { Ban } from '@/realtime/WorldOwnership';
 import sequelize from '@/config/database';
 
+/** An AreaLock as it is saved: with accounts instead of their names */
+export interface AreaLockData {
+  x: number;
+  y: number;
+  size: number;
+  ownerId: string;
+  memberIds: string[];
+  tiles: number[];
+}
+
 class World extends Model {
   declare public id: number;
   declare public name: string;
@@ -20,6 +30,7 @@ class World extends Model {
   declare public sub_admin_ids: string[];
   /** Accounts that can't enter for now */
   declare public bans: Ban[];
+  declare public area_locks: AreaLockData[];
   /** Only if it was asked for */
   declare public readonly admin?: Account | null;
   declare public readonly created_at: Date;
@@ -40,6 +51,7 @@ World.init(
     admin_id: { type: DataTypes.UUID, allowNull: true },
     sub_admin_ids: { type: DataTypes.ARRAY(DataTypes.UUID), allowNull: false, defaultValue: [] },
     bans: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    area_locks: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
   },
   { sequelize, modelName: 'World', tableName: 'worlds' }
 );
