@@ -230,7 +230,7 @@ export class GameScene extends Phaser.Scene {
     // Only after this has physics moved the player for this frame, so nothing trails behind.
     const followPlayer = (_time: number, delta: number) => {
       this.moveCharacter(delta);
-      this.nameLabel.follow(this.player, this.character.nameRise);
+      this.nameLabel.follow(this.player);
     };
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, followPlayer);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
@@ -403,7 +403,7 @@ export class GameScene extends Phaser.Scene {
     };
     const jump = this.player.applyInput(input, this.stats);
     if (jump) this.sounds.play('jump');
-    if (jump === 'air') this.character.flap();
+    if (jump === 'air') this.character.boost();
     if (this.world.restoreBlocks(this.time.now)) this.blockOverlay.drawCracks(this.world);
     // A release during a stutter only arrives after it, so don't count the whole
     // stutter as holding: a single tap would hit twice.
@@ -689,7 +689,7 @@ export class GameScene extends Phaser.Scene {
     } else if (block) {
       this.sounds.play('clank');
       this.toast.show(
-        this.access.role === 'visitor' ? this.lockedMessage : `Only ${this.access.owner} can remove the world lock.`,
+        (this.access.role !== 'visitor' && block.getHitRefusal(this.access)) || this.lockedMessage,
       );
     }
 
@@ -779,7 +779,8 @@ export class GameScene extends Phaser.Scene {
     if (!block) return false;
     const anywhere = this.powers.has('buildAnywhere');
     if (!mayPlace(this.access, block, anywhere)) {
-      this.toast.show(this.access.role === 'visitor' && !anywhere ? this.lockedMessage : 'This world already has a lock.');
+      const isStranger = this.access.role === 'visitor' && !anywhere;
+      this.toast.show((!isStranger && block.getPlaceRefusal(this.access)) || this.lockedMessage);
       return true;
     }
     if (block.solid && (overlapsTile(this.player.body, x, y) || this.remotePlayers.isAt(x, y))) return false;

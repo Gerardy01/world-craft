@@ -1,4 +1,5 @@
 import type { Socket } from 'socket.io';
+import type { ChangingWorld } from '@/game/blocks/behaviors';
 import { getBlock } from '@/game/blocks/blocks';
 import { TILE_SIZE } from '@/game/config';
 import { addBonuses } from '@/game/items/items';
@@ -203,7 +204,7 @@ export class WorldRoom {
     this.broadcast((other) => other.emit('tile', tile, true, player.id), player);
     if (result === 'broken') {
       this.dirty = true;
-      if (block.locksWorld) this.setOwners(NO_OWNER);
+      block.onBreak(this.changesBy(player));
       const { itemId, count, mode } = block.drop;
       // Whatever doesn't go into their items ends up on the ground
       const given = mode === 'inventory' ? this.give(player, itemId, count) : 0;
@@ -219,11 +220,17 @@ export class WorldRoom {
       this.dirty = true;
       const tile = this.world.getTile(x, y);
       this.broadcast((other) => other.emit('tile', tile, false, player.id), player);
-      if (getBlock(blockId)?.locksWorld) {
-        this.setOwners({ admin: { id: player.accountId, name: player.name }, coAdmins: [], bans: [] });
-      }
+      getBlock(blockId)?.onPlace(this.changesBy(player));
     }
     return this.world.getTile(x, y);
+  }
+
+  /** What a block that this player placed or broke can do to the world */
+  private changesBy({ accountId, name }: RoomPlayer): ChangingWorld {
+    return {
+      claim: () => this.setOwners({ admin: { id: accountId, name }, coAdmins: [], bans: [] }),
+      release: () => this.setOwners(NO_OWNER),
+    };
   }
 
   equip(player: RoomPlayer, itemId: number, equipped: boolean): void {

@@ -31,28 +31,36 @@ export interface HeldEquipmentData extends BaseEquipmentData {
   grip: { x: number; y: number };
 }
 
-/** A see-through figure that rises from the head of a player, drawn for one facing right. */
-export interface AuraData {
+/** How something on the back moves: like wings, or hanging down and blown by the wind. See BACK_MOTIONS. */
+export type BackMotion = 'flap' | 'hang';
+
+/** A moving picture in front of a player, drawn for one facing right. */
+export interface OverlayData {
   /** PNG in the `public` folder: a row of frames of this size, in pixels, that keep repeating. */
   image: string;
   width: number;
   height: number;
   frames: number;
-  /** The pixel of a frame that goes right above the mouth of the player. What is over the face has to fade out. */
+  /** How long each frame shows, in ms. */
+  frameTime: number;
+  /** The pixel of a frame that goes `above` the neck of the player by that many pixels. */
   root: { x: number; y: number };
-  /** How much higher the player's name goes to be above it, in pixels of the world. */
-  raisesName: number;
+  above: number;
+  /** How far it floats up and down, in pixels. */
+  float: number;
+  /** How much larger it gets for a moment by jumping in the air: 0.5 is half its size on top. */
+  growth: number;
 }
 
 /** Something to wear. */
 export interface WornEquipmentData extends BaseEquipmentData {
   slot: Exclude<EquipmentSlot, 'hand'>;
-  /** For a closed hat: hair above this row of the head's image is under it, so not shown. */
+  /** For something closed over the head: hair above this row of the head's image is under it, so not shown. */
   hidesHairAbove?: number;
-  /** For something on the back: it hangs and blows behind the player, instead of flapping like wings. */
-  hangs?: boolean;
-  /** Shown in front of everything else, besides the sprites in `image`. */
-  aura?: AuraData;
+  /** For something on the back. Defaults to 'flap'. */
+  motion?: BackMotion;
+  /** Shown besides the sprites in `image`. */
+  overlay?: OverlayData;
 }
 
 /** The settings of an item to equip, as written in EQUIPMENT_DATA. */
@@ -60,7 +68,7 @@ export type EquipmentData = HeldEquipmentData | WornEquipmentData;
 
 /**
  * What a sprite of something worn goes on. 'behind' is for hair: it moves with the head, but behind the whole player.
- * 'back' moves with the body, also behind all of it, and can flap. 'farBack' is the wing on the other side,
+ * 'back' moves with the body, also behind all of it, and has a `motion`. 'farBack' is the wing on the other side,
  * smaller and mirrored: it spreads to the right.
  */
 export type WornSprite = BodyPart | 'behind' | 'back' | 'farBack';
@@ -252,7 +260,7 @@ export const EQUIPMENT_DATA = {
     slot: 'back',
     bonus: { airJumps: 1 },
     image: 'items/cape.png',
-    hangs: true,
+    motion: 'hang',
   },
   paladinHelmet: {
     id: 1022,
@@ -290,13 +298,17 @@ export const EQUIPMENT_DATA = {
     slot: 'back',
     bonus: { airJumps: 1 },
     image: 'items/anubis.png',
-    aura: {
+    overlay: {
       image: 'items/anubis-aura.png',
       width: 80,
       height: 68,
       frames: 6,
+      frameTime: 120,
       root: { x: 39, y: 67 },
-      raisesName: 43,
+      // Right above the mouth. The picture fades out over the face.
+      above: 4,
+      float: 1,
+      growth: 0.18,
     },
   },
   anubisMask: {

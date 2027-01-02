@@ -78,4 +78,13 @@ Worlds with players in them are kept in memory. Changes to worlds and items are 
 
 The live part of the server is in `src/realtime`, and the rules of the world in `src/game`. The game has its own copy of those rules: messages (`net/protocol.ts`), sizes, speeds and reach (`config.ts`), and the blocks, items and world in the folders of the same name. **Change both together**, or players see something else than what the server decides.
 
+### New blocks and items
+
+The rest of the code never asks which block or item it has, by name or id: it goes by what is in the data.
+
+- **Like one that exists:** only an entry in `blocks/blockData.ts` or `items/equipmentData.ts`, on both sides, and its PNG. `BlockData` and `EquipmentData` explain every setting.
+- **A new rule or event for a block:** a class in `blocks/behaviors.ts`, which the data names in `behaviors` and can give settings of its own. If the server has to know too, also in its `blocks/behaviors.ts`. Blocks combine any number of behaviors, so there is no class per block.
+- **A new way for something on the back to move:** a function in `game/src/entities/backMotions.ts`, named in `motion`. A moving picture over the player only needs an `overlay`.
+- **The ground of new worlds:** `GROUND` in `src/constants/world.ts`.
+
 `routes` → `controller` → `orchestration` (only for what needs several services) → `services` → `repositories` → `models`. The database schema is in `migrations`.

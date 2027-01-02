@@ -3,6 +3,7 @@ import type { WorldAccess } from '../net/protocol';
 import type { SoundName } from '../Sounds';
 import {
   createBehavior,
+  LockableBehavior,
   type BehaviorData,
   type BlockBehavior,
   type InteractingPlayer,
@@ -40,16 +41,14 @@ export interface BlockData {
   solid?: boolean;
   /** For a block that isn't solid: whether players stand on top of it, while they pass through from all other sides. Defaults to false. */
   platform?: boolean;
-  /** Whether placing it makes the world the player's own, see world/access.ts. Defaults to false. */
-  locksWorld?: boolean;
   /** Whether only the owner of the world and co-admins can pass through, see `isSolidFor`. Defaults to false. */
   membersOnly?: boolean;
   /**
    * For a block that the owner of the world can lock: whether this is its locked form, and the id of
-   * its other form. The world only stores ids, so each form is a block of its own.
+   * its other form. The world only stores ids, so each form is a block of its own. The wrench works on both.
    */
   lock?: BlockLock;
-  /** What the block does to players. Defaults to nothing. */
+  /** What the block does, besides being there. Defaults to nothing. */
   behaviors?: BehaviorData[];
   /** PNG in the `public` folder, e.g. 'blocks/dirt.png'. */
   image?: string;
@@ -75,7 +74,6 @@ export class Block {
   readonly layer: BlockLayer;
   readonly solid: boolean;
   readonly platform: boolean;
-  readonly locksWorld: boolean;
   readonly membersOnly: boolean;
   readonly lock?: BlockLock;
   readonly image?: string;
@@ -93,7 +91,6 @@ export class Block {
     this.layer = data.layer ?? 'block';
     this.solid = data.solid ?? this.layer === 'block';
     this.platform = data.platform ?? false;
-    this.locksWorld = data.locksWorld ?? false;
     this.membersOnly = data.membersOnly ?? false;
     this.lock = data.lock;
     this.image = data.image;
@@ -102,10 +99,38 @@ export class Block {
     this.connects = data.connects ?? (this.solid || this.layer === 'wall');
     this.color = data.color;
     this.behaviors = (data.behaviors ?? []).map(createBehavior);
+    if (data.lock) this.behaviors.push(new LockableBehavior());
   }
 
   get breakable(): boolean {
     return Number.isFinite(this.hitPoints);
+  }
+
+  /** Whether clearing the world takes it away. */
+  get clearable(): boolean {
+    return this.breakable && !this.behaviors.some((behavior) => behavior.staysOnClear);
+  }
+
+  /** Why what the block does keeps this player from hitting it, if it does. For all of the rules, see world/access.ts. */
+  getHitRefusal(access: WorldAccess): string | undefined {
+    return this.findRefusal((behavior) => behavior.refuseHit?.(access));
+  }
+
+  /** Same for placing it. */
+  getPlaceRefusal(access: WorldAccess): string | undefined {
+    return this.findRefusal((behavior) => behavior.refusePlace?.(access));
+  }
+
+  mayHit(access: WorldAccess): boolean {
+    return this.getHitRefusal(access) === undefined;
+  }
+
+  mayPlace(access: WorldAccess): boolean {
+    return this.getPlaceRefusal(access) === undefined;
+  }
+
+  private findRefusal(ask: (behavior: BlockBehavior) => string | undefined): string | undefined {
+    return this.behaviors.map(ask).find((refusal) => refusal !== undefined);
   }
 
   /** Whether players can have it as an item. Not the locked form of a block: that is only made by locking it. */

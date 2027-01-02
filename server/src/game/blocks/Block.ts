@@ -1,4 +1,6 @@
+import { createBehavior, type BehaviorData, type BlockBehavior, type ChangingWorld } from '@/game/blocks/behaviors';
 import { BLOCK_RESTORE_TIME } from '@/game/config';
+import type { WorldAccess } from '@/game/protocol';
 
 /** 'wall' blocks are the background: behind the normal blocks, and never in anyone's way. */
 export type BlockLayer = 'block' | 'wall';
@@ -32,8 +34,6 @@ export interface BlockData {
   layer?: BlockLayer;
   /** Whether players collide with the block. Defaults to true, except for walls. */
   solid?: boolean;
-  /** Whether placing it makes the world the player's own, see world/access.ts. Defaults to false. */
-  locksWorld?: boolean;
   /** Whether only the owner of the world and co-admins can pass through. Defaults to false. */
   membersOnly?: boolean;
   /**
@@ -41,6 +41,8 @@ export interface BlockData {
    * its other form. The world only stores ids, so each form is a block of its own.
    */
   lock?: BlockLock;
+  /** What the block does, besides being there. Defaults to nothing. */
+  behaviors?: BehaviorData[];
   /** Defaults to one of the block itself, floating. */
   drop?: Partial<Drop>;
 }
@@ -56,10 +58,10 @@ export class Block {
   readonly restoreTime: number;
   readonly layer: BlockLayer;
   readonly solid: boolean;
-  readonly locksWorld: boolean;
   readonly membersOnly: boolean;
   readonly lock?: BlockLock;
   readonly drop: Drop;
+  private readonly behaviors: BlockBehavior[];
 
   constructor(data: BlockData) {
     this.id = data.id;
@@ -68,14 +70,37 @@ export class Block {
     this.restoreTime = data.restoreTime ?? BLOCK_RESTORE_TIME;
     this.layer = data.layer ?? 'block';
     this.solid = data.solid ?? this.layer === 'block';
-    this.locksWorld = data.locksWorld ?? false;
     this.membersOnly = data.membersOnly ?? false;
     this.lock = data.lock;
     this.drop = { itemId: data.id, count: 1, mode: 'floating', ...data.drop };
+    this.behaviors = (data.behaviors ?? []).map(createBehavior);
   }
 
   get breakable(): boolean {
     return Number.isFinite(this.hitPoints);
+  }
+
+  /** Whether clearing the world takes it away. */
+  get clearable(): boolean {
+    return this.breakable && !this.behaviors.some((behavior) => behavior.staysOnClear);
+  }
+
+  /** Whether what the block does lets this player hit it. For all of the rules, see world/access.ts. */
+  mayHit(access: WorldAccess): boolean {
+    return this.behaviors.every((behavior) => behavior.mayHit?.(access) ?? true);
+  }
+
+  /** Same for placing it. */
+  mayPlace(access: WorldAccess): boolean {
+    return this.behaviors.every((behavior) => behavior.mayPlace?.(access) ?? true);
+  }
+
+  onPlace(world: ChangingWorld): void {
+    for (const behavior of this.behaviors) behavior.onPlace?.(world);
+  }
+
+  onBreak(world: ChangingWorld): void {
+    for (const behavior of this.behaviors) behavior.onBreak?.(world);
   }
 
   /** Whether players can have it as an item. Not the locked form of a block: that is only made by locking it. */

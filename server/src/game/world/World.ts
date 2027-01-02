@@ -126,12 +126,11 @@ export class World {
     return true;
   }
 
-  /** Takes away everything that can be broken, except a world lock: whose world it is stays the same. */
+  /** Takes away every block that is `clearable`. */
   clear(): void {
     for (const layer of [this.tiles, this.walls]) {
       layer.forEach((id, index) => {
-        const block = getBlock(id);
-        if (block?.breakable && !block.locksWorld) layer[index] = AIR;
+        if (getBlock(id)?.clearable) layer[index] = AIR;
       });
     }
     this.damage.clear();

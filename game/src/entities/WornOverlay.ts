@@ -1,0 +1,28 @@
+import Phaser from 'phaser';
+import type { OverlayData } from '../items/equipmentData';
+import type { WornPose } from './backMotions';
+
+/** The picture of an item's `overlay`, in front of the character that wears it. */
+export class WornOverlay {
+  readonly picture: Phaser.GameObjects.Image;
+  private readonly data: OverlayData;
+
+  constructor(scene: Phaser.Scene, data: OverlayData) {
+    this.data = data;
+    this.picture = scene.add.image(0, 0, data.image, 0);
+    this.picture.setOrigin(data.root.x / data.width, data.root.y / data.height);
+  }
+
+  /** Call from a scene's `preload`. */
+  static load(scene: Phaser.Scene, { image, width, height }: OverlayData): void {
+    scene.load.spritesheet(image, image, { frameWidth: width, frameHeight: height });
+  }
+
+  /** Keeps it upright at the `neck` of the player, wherever they lean. */
+  animate(neck: { x: number; y: number }, { idleTime, boost }: WornPose): void {
+    const { frames, frameTime, above, float, growth } = this.data;
+    this.picture.setFrame(Math.floor(idleTime / frameTime) % frames, false, false);
+    this.picture.setPosition(neck.x, neck.y - above + Math.sin(idleTime / 500) * float);
+    this.picture.setScale(1 + Math.sin(boost * Math.PI) * growth);
+  }
+}

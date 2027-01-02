@@ -1,6 +1,9 @@
 import { Block, type BlockData } from '@/game/blocks/Block';
 import { BLOCK_DATA } from '@/game/blocks/blockData';
 
+/** What a block is called in blockData.ts */
+export type BlockName = keyof typeof BLOCK_DATA;
+
 /** Id of an empty tile. Not a block. */
 export const AIR = 0;
 

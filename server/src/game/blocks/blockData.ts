@@ -15,7 +15,13 @@ export const BLOCK_DATA = {
   lava: { id: 5, name: 'lava', hitPoints: 4 },
   soilWall: { id: 6, name: 'soil wall', hitPoints: 4, layer: 'wall' },
   /** Back to its owner when it breaks, so that nobody else can take it */
-  worldLock: { id: 7, name: 'world lock', hitPoints: 15, locksWorld: true, drop: { mode: 'inventory' } },
+  worldLock: {
+    id: 7,
+    name: 'world lock',
+    hitPoints: 15,
+    behaviors: [{ type: 'worldLock' }],
+    drop: { mode: 'inventory' },
+  },
   entrance: { id: 8, name: 'entrance', hitPoints: 6, solid: false, lock: { locked: false, otherId: 9 } },
   lockedEntrance: {
     id: 9,

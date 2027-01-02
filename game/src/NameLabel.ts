@@ -7,8 +7,6 @@ import { createWrenchButton } from './ui/wrenchButton';
 
 /** How far above the character's tile the name is, in pixels of the world: just clear of hair and hats. */
 const HEAD_ROOM = 4;
-/** A name that is higher than normal comes down to keep this much room above its bottom on the screen, in px. */
-const MIN_TOP = 20;
 /** The most speech bubbles above a player at once. */
 const MAX_BUBBLES = 4;
 /** How long a speech bubble shows, in ms: always this long, and more for every letter. */
@@ -43,8 +41,6 @@ export class NameLabel {
   /** Where the bottom centre of the name is, in the world. */
   private x = 0;
   private y = 0;
-  /** How much higher than normal that is. */
-  private rise = 0;
 
   /** With `onWrench` there can be a wrench beside the name, see `showWrench`. */
   constructor(scene: Phaser.Scene, tag: PlayerTag, player: { x: number; y: number }, onWrench?: () => void) {
@@ -67,11 +63,10 @@ export class NameLabel {
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, this.destroy, this);
   }
 
-  /** Keeps the name above a player drawn at `player`, and `rise` pixels of the world higher than normal. */
-  follow(player: { x: number; y: number }, rise = 0): void {
+  /** Keeps the name above a player drawn at `player`. */
+  follow(player: { x: number; y: number }): void {
     this.x = player.x;
-    this.y = player.y - TILE_SIZE / 2 - HEAD_ROOM - rise;
-    this.rise = rise;
+    this.y = player.y - TILE_SIZE / 2 - HEAD_ROOM;
   }
 
   /** The name, with what it shows about the player. */
@@ -131,12 +126,9 @@ export class NameLabel {
   private draw(): void {
     const { worldView, zoom } = this.scene.cameras.main;
     const left = (this.x - worldView.x) * zoom;
-    const raisedTop = (this.y - worldView.y) * zoom;
-    const normalTop = raisedTop + this.rise * zoom;
-    const top = Math.max(raisedTop, Math.min(normalTop, MIN_TOP));
+    const top = (this.y - worldView.y) * zoom;
     // For what has to be somewhere on the character, see nameLabel.css
     this.element.style.setProperty('--zoom', String(zoom));
-    this.element.style.setProperty('--rise', String((normalTop - top) / zoom));
     this.element.style.transform = `translate(${left}px, ${top}px) translate(-50%, -100%)`;
     // On the screen, as long as the player is
     if (left < 0 || left > window.innerWidth) return;

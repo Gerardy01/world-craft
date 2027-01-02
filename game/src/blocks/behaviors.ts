@@ -36,9 +36,19 @@ export interface Touch {
 
 /**
  * Something a block does. Blocks combine any number of these. For a new kind of
- * event, add an optional method here and call it from Block.
+ * event or rule, add an optional method here and call it from Block. What the server has to know
+ * about goes in server/src/game/blocks/behaviors.ts too.
  */
 export interface BlockBehavior {
+  /** Whether clearing the world leaves the block there. */
+  readonly staysOnClear?: boolean;
+  /**
+   * On top of the rules for every block in a world with an owner, see world/access.ts: returns
+   * what to tell a player who can't hit this.
+   */
+  refuseHit?(access: WorldAccess): string | undefined;
+  /** Same for placing it. */
+  refusePlace?(access: WorldAccess): string | undefined;
   /** Called on every physics step for as long as the player touches the block. */
   onTouch?(touch: Touch): void;
   /** Called when a player standing at the block presses hit. Instead of hitting something. */
@@ -55,8 +65,7 @@ export type BehaviorData =
   | { type: 'bounce' }
   | { type: 'kill' }
   | { type: 'exit' }
-  | { type: 'worldLock' }
-  | { type: 'lockable' };
+  | { type: 'worldLock' };
 
 class HurtBehavior implements BlockBehavior {
   private readonly damage: number;
@@ -88,7 +97,18 @@ class ExitBehavior implements BlockBehavior {
   }
 }
 
+/** Makes the world the player's own for as long as it is there: the server does that. */
 class WorldLockBehavior implements BlockBehavior {
+  readonly staysOnClear = true;
+
+  refuseHit({ owner, role }: WorldAccess): string | undefined {
+    return role === 'owner' ? undefined : `Only ${owner} can remove the world lock.`;
+  }
+
+  refusePlace({ owner }: WorldAccess): string | undefined {
+    return owner === null ? undefined : 'This world already has a lock.';
+  }
+
   showsWrench({ role }: WorldAccess): boolean {
     return role === 'owner';
   }
@@ -98,8 +118,8 @@ class WorldLockBehavior implements BlockBehavior {
   }
 }
 
-/** For blocks with a `lock`. */
-class LockableBehavior implements BlockBehavior {
+/** For blocks with a `lock`, which get this by themselves. */
+export class LockableBehavior implements BlockBehavior {
   /** Also without an owner, to tell that there has to be one. */
   showsWrench({ role }: WorldAccess): boolean {
     return role !== 'visitor';
@@ -126,7 +146,5 @@ export function createBehavior(data: BehaviorData): BlockBehavior {
       return new ExitBehavior();
     case 'worldLock':
       return new WorldLockBehavior();
-    case 'lockable':
-      return new LockableBehavior();
   }
 }
